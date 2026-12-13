@@ -1,0 +1,206 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Data model follows the project specification. Only enabled adminUsers can manage records.
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/adminUsers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/adminUsers/$(request.auth.uid)).data.role == 'admin'
+        && get(/databases/$(database)/documents/adminUsers/$(request.auth.uid)).data.enabled == true;
+    }
+
+    function validAliases(value) {
+      return value is list && value.size() <= 50;
+    }
+
+    function isRecent(value) {
+      return value is timestamp
+        && value <= request.time
+        && value > request.time - duration.value(5, 'm');
+    }
+
+    function validBuilding(data) {
+      return data.keys().hasAll([
+          'officialName', 'aliases', 'buildingType', 'shortDescription',
+          'source', 'indoorStatus', 'geoJsonFeatureId', 'published', 'lastVerifiedAt'
+        ])
+        && data.keys().hasOnly([
+          'officialName', 'aliases', 'buildingType', 'shortDescription',
+          'source', 'indoorStatus', 'geoJsonFeatureId', 'published', 'lastVerifiedAt'
+        ])
+        && data.officialName is string && data.officialName.size() > 0 && data.officialName.size() <= 100
+        && validAliases(data.aliases)
+        && data.buildingType is string && data.buildingType.size() <= 100
+        && data.shortDescription is string && data.shortDescription.size() <= 1000
+        && data.source is string && data.source.size() > 0 && data.source.size() <= 500
+        && data.indoorStatus in ['available', 'unavailable']
+        && (data.geoJsonFeatureId == null || (data.geoJsonFeatureId is string && data.geoJsonFeatureId.size() <= 128))
+        && data.published is bool
+        && (data.lastVerifiedAt == null || (data.lastVerifiedAt is string && data.lastVerifiedAt.size() <= 40));
+    }
+
+    function parentBuildingPublished(buildingId) {
+      let path = /databases/$(database)/documents/buildings/$(buildingId);
+      return exists(path) && get(path).data.published == true;
+    }
+
+    function validFloor(data) {
+      return data.keys().hasAll([
+          'buildingId', 'floorCode', 'displayName', 'source', 'published',
+          'planWidth', 'planHeight', 'planData', 'planName', 'lastVerifiedAt'
+        ])
+        && data.keys().hasOnly([
+          'buildingId', 'floorCode', 'displayName', 'source', 'published',
+          'planWidth', 'planHeight', 'planData', 'planName', 'lastVerifiedAt'
+        ])
+        && data.buildingId is string && data.buildingId.size() <= 128
+        && data.floorCode is string && data.floorCode.size() > 0 && data.floorCode.size() <= 40
+        && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 100
+        && data.source is string && data.source.size() > 0 && data.source.size() <= 500
+        && data.published is bool
+        && data.planWidth is number && data.planWidth > 0 && data.planWidth <= 10000
+        && data.planHeight is number && data.planHeight > 0 && data.planHeight <= 10000
+        && data.planData is string && data.planData.size() <= 780000
+        && data.planName is string && data.planName.size() <= 200
+        && (data.lastVerifiedAt == null || (data.lastVerifiedAt is string && data.lastVerifiedAt.size() <= 40))
+        && (!data.published || (data.planData.size() > 0 && parentBuildingPublished(data.buildingId)));
+    }
+
+    function parentFloorPublished(floorId, buildingId) {
+      let path = /databases/$(database)/documents/floors/$(floorId);
+      return exists(path)
+        && get(path).data.published == true
+        && get(path).data.buildingId == buildingId
+        && get(path).data.planData is string
+        && get(path).data.planData.size() > 0
+        && parentBuildingPublished(buildingId);
+    }
+
+    function parentPlacePublished(placeId, buildingId) {
+      let path = /databases/$(database)/documents/places/$(placeId);
+      return exists(path)
+        && get(path).data.published == true
+        && get(path).data.buildingId == buildingId
+        && parentFloorPublished(get(path).data.floorId, buildingId);
+    }
+
+    function validPlace(data) {
+      return data.keys().hasAll([
+          'buildingId', 'floorId', 'displayName', 'roomCode', 'aliases',
+          'placeType', 'xNorm', 'yNorm', 'source', 'published', 'lastVerifiedAt'
+        ])
+        && data.keys().hasOnly([
+          'buildingId', 'floorId', 'displayName', 'roomCode', 'aliases',
+          'placeType', 'xNorm', 'yNorm', 'source', 'published', 'lastVerifiedAt'
+        ])
+        && data.buildingId is string && data.buildingId.size() <= 128
+        && data.floorId is string && data.floorId.size() <= 128
+        && data.displayName is string && data.displayName.size() <= 100
+        && data.roomCode is string && data.roomCode.size() <= 50
+        && validAliases(data.aliases)
+        && data.placeType is string && data.placeType.size() > 0 && data.placeType.size() <= 100
+        && data.xNorm is number && data.xNorm >= 0 && data.xNorm <= 1
+        && data.yNorm is number && data.yNorm >= 0 && data.yNorm <= 1
+        && data.source is string && data.source.size() > 0 && data.source.size() <= 500
+        && data.published is bool
+        && (data.lastVerifiedAt == null || (data.lastVerifiedAt is string && data.lastVerifiedAt.size() <= 40))
+        && (!data.published || parentFloorPublished(data.floorId, data.buildingId));
+    }
+
+    function validSubmissionFields(data) {
+      return data.keys().hasAll([
+          'buildingId', 'floorId', 'placeId', 'category', 'message', 'createdAt',
+          'status', 'processedAt', 'resolutionNote'
+        ])
+        && data.keys().hasOnly([
+          'buildingId', 'floorId', 'placeId', 'category', 'message', 'createdAt',
+          'status', 'processedAt', 'resolutionNote'
+        ])
+        && data.buildingId is string && data.buildingId.size() <= 128
+        && (data.floorId == null || (data.floorId is string && data.floorId.size() <= 128))
+        && (data.placeId == null || (data.placeId is string && data.placeId.size() <= 128))
+        && data.category in ['建築位置有誤', '建築資訊不正確', '樓層或房間資訊有誤', '缺少建築或地點', '其他資料問題']
+        && data.message is string && data.message.size() > 0 && data.message.size() <= 500
+        && data.createdAt is timestamp
+        && data.status in ['pending', 'accepted', 'rejected']
+        && (data.processedAt == null || data.processedAt is timestamp)
+        && data.resolutionNote is string && data.resolutionNote.size() <= 300;
+    }
+
+    function validLog(data) {
+      return data.keys().hasAll(['entityType', 'entityId', 'action', 'adminUid', 'timestamp', 'summary'])
+        && data.keys().hasOnly(['entityType', 'entityId', 'action', 'adminUid', 'timestamp', 'summary'])
+        && data.entityType in ['building', 'floor', 'place', 'submission']
+        && data.entityId is string && data.entityId.size() <= 128
+        && data.action in ['create', 'update', 'publish', 'unpublish', 'accepted', 'rejected']
+        && data.adminUid is string && data.adminUid == request.auth.uid
+        && data.timestamp is timestamp
+        && isRecent(data.timestamp)
+        && data.summary is string && data.summary.size() <= 300;
+    }
+
+    match /adminUsers/{uid} {
+      allow get: if isOwner(uid);
+      allow list, create, update, delete: if false;
+    }
+
+    match /buildings/{buildingId} {
+      allow get, list: if isAdmin() || (isAuthenticated() && resource.data.published == true);
+      allow create, update: if isAdmin() && validBuilding(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /floors/{floorId} {
+      allow get, list: if isAdmin() || (isAuthenticated() && resource.data.published == true);
+      allow create, update: if isAdmin() && validFloor(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /places/{placeId} {
+      allow get, list: if isAdmin() || (isAuthenticated() && resource.data.published == true);
+      allow create, update: if isAdmin() && validPlace(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /submissions/{submissionId} {
+      allow get, list: if isAdmin();
+      allow create: if isAuthenticated()
+        && validSubmissionFields(request.resource.data)
+        && isRecent(request.resource.data.createdAt)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.processedAt == null
+        && request.resource.data.resolutionNote == ''
+        && parentBuildingPublished(request.resource.data.buildingId)
+        && (request.resource.data.floorId == null || parentFloorPublished(request.resource.data.floorId, request.resource.data.buildingId))
+        && (request.resource.data.placeId == null || (request.resource.data.floorId is string
+          && parentPlacePublished(request.resource.data.placeId, request.resource.data.buildingId)
+          && get(/databases/$(database)/documents/places/$(request.resource.data.placeId)).data.floorId == request.resource.data.floorId));
+      allow update: if isAdmin()
+        && validSubmissionFields(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && resource.data.status == 'pending'
+        && request.resource.data.status in ['accepted', 'rejected']
+        && isRecent(request.resource.data.processedAt)
+        && request.resource.data.resolutionNote is string
+        && request.resource.data.resolutionNote.size() > 0
+        && request.resource.data.resolutionNote.size() <= 300
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'processedAt', 'resolutionNote']);
+      allow delete: if false;
+    }
+
+    match /changeLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && validLog(request.resource.data);
+      allow update, delete: if false;
+    }
+
+  }
+}

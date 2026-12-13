@@ -3,16 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f6f2">
-  <meta name="description" content="中大立體地圖查詢系統前端示範">
+  <meta name="theme-color" content="#171e1b">
+  <meta name="description" content="中央大學 3D 校園地圖與地點查詢">
   <title>中大立體地圖查詢系統</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="preconnect" href="https://tiles.openfreemap.org">
+  <link rel="preconnect" href="https://unpkg.com">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.22.0/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="styles.css?v=3d-atlas-1">
 </head>
 <body>
   <div id="app" class="app-shell"></div>
   <div id="toast-region" class="toast-region" aria-live="polite"></div>
-  <script src="js/data.js"></script>
-  <script src="js/service.js"></script>
-  <script src="js/app.js"></script>
+  <script src="https://unpkg.com/maplibre-gl@6.22.0/dist/maplibre-gl.js"></script>
+  <script type="module" src="js/app.js?v=3d-atlas-1"></script>
 </body>
 </html>
