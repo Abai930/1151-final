@@ -42,7 +42,7 @@ function ensureCampusBoundaryOverlay(){
   const stage=root.querySelector('.map-stage');if(!stage||stage.querySelector('.campus-boundary-overlay'))return;
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.setAttribute('class','campus-boundary-overlay');svg.setAttribute('aria-hidden','true');
-  svg.innerHTML='<defs><filter id="campus-boundary-white-blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="17"/></filter><filter id="campus-boundary-pink-blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="24"/></filter></defs><path data-campus-boundary-path class="campus-boundary-feather" filter="url(#campus-boundary-white-blur)"/><path data-campus-boundary-path class="campus-boundary-haze" filter="url(#campus-boundary-pink-blur)"/>';
+  svg.innerHTML='<defs><filter id="campus-boundary-white-blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="22"/></filter></defs><path data-campus-boundary-path class="campus-boundary-feather" filter="url(#campus-boundary-white-blur)"/>';
   stage.insertBefore(svg,stage.querySelector('.map-topline'));
 }
 function styleCampusBasemap(){
