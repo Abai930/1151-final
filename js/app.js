@@ -43,7 +43,7 @@ function ensureCampusBoundaryOverlay(){
   const stage=root.querySelector('.map-stage');if(!stage||stage.querySelector('.campus-boundary-overlay'))return;
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.setAttribute('class','campus-boundary-overlay');svg.setAttribute('aria-hidden','true');
-  svg.innerHTML='<defs><filter id="campus-boundary-white-blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="22"/></filter></defs><path data-campus-boundary-path class="campus-boundary-feather" filter="url(#campus-boundary-white-blur)"/>';
+  svg.innerHTML='<defs><filter id="campus-boundary-white-blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="24"/></filter><filter id="campus-boundary-neutral-blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="30"/></filter></defs><path data-campus-boundary-path class="campus-boundary-feather" filter="url(#campus-boundary-white-blur)"/><path data-campus-boundary-path class="campus-boundary-neutral-haze" filter="url(#campus-boundary-neutral-blur)"/>';
   stage.insertBefore(svg,stage.querySelector('.map-topline'));
 }
 function styleCampusBasemap(){
@@ -105,6 +105,10 @@ function scheduleBoundaryOverlayUpdate(){
     for(const path of paths)path.setAttribute('d',segments.join(''));
   });
 }
+function syncSelectedBuildingHighlight(){
+  const source=campusMap?.getSource('selected-campus-building');if(!source)return;
+  const feature=selectedFeature();source.setData({type:'FeatureCollection',features:feature?[feature]:[]});
+}
 function ensureCampusMap(){
   const container=root.querySelector('#campus-map');if(!container)return;
   if(!maplibregl?.Map){state.geoError='地圖程式載入失敗，請確認網路連線後重新整理。';return;}
@@ -115,7 +119,7 @@ function ensureCampusMap(){
       if(!state.selectedFeatureId||campusMap.getZoom()>=BUILDING_FOCUS_EXIT_ZOOM)return;
       const featureId=state.selectedFeatureId;
       if(campusMap.getSource('campus-buildings'))campusMap.setFeatureState({source:'campus-buildings',id:featureId},{selected:false});
-      state.selectedFeatureId=null;state.selectedBuildingId=null;state.selectedPlaceId=null;state.activeFloorId=null;render();
+      state.selectedFeatureId=null;state.selectedBuildingId=null;state.selectedPlaceId=null;state.activeFloorId=null;syncSelectedBuildingHighlight();render();
     });
     campusMap.on('load',async()=>{
       try{
@@ -135,12 +139,17 @@ function ensureCampusMap(){
           campusMap.addLayer({id:'campus-outside-mask',type:'fill',source:'campus-outside-mask',paint:{'fill-color':'#fffdf7','fill-opacity':0.88,'fill-antialias':false}});
           state.campusBoundary=boundary;
         }
+        campusMap.addSource('selected-campus-building',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
+        campusMap.addLayer({id:'selected-campus-building-fill',type:'fill',source:'selected-campus-building',paint:{'fill-color':'#ffd34f','fill-opacity':0.9}});
+        campusMap.addLayer({id:'selected-campus-building-outline',type:'line',source:'selected-campus-building',paint:{'line-color':'#302636','line-width':['interpolate',['linear'],['zoom'],15,3,18,6],'line-opacity':1}});
         campusMap.on('mouseenter','campus-footprints',()=>campusMap.getCanvas().style.cursor='pointer');
         campusMap.on('mouseleave','campus-footprints',()=>campusMap.getCanvas().style.cursor='');
         campusMap.on('click','campus-footprints',event=>{const id=event.features?.[0]?.properties?.osm_id;if(!id)return;chooseFeature(id);render();});
         if(state.selectedFeatureId)campusMap.setFeatureState({source:'campus-buildings',id:state.selectedFeatureId},{selected:true});
+        syncSelectedBuildingHighlight();
         campusMap.on('move',scheduleBoundaryOverlayUpdate);
         campusMap.on('resize',scheduleBoundaryOverlayUpdate);
+        campusMap.on('render',scheduleBoundaryOverlayUpdate);
         render();
         scheduleBoundaryOverlayUpdate();
       }catch(error){state.geoError='校園建物資料載入失敗；可先使用建築清單。';notify(error.message,'error');render();}
@@ -156,6 +165,7 @@ function chooseFeature(id){
   if(campusMap&&state.selectedFeatureId&&campusMap.getSource('campus-buildings'))campusMap.setFeatureState({source:'campus-buildings',id:state.selectedFeatureId},{selected:false});
   state.selectedFeatureId=String(id);state.selectedBuildingId=linkedBuilding(state.selectedFeatureId)?.id||null;state.selectedPlaceId=null;state.activeFloorId=null;state.mobileSection='details';
   if(campusMap?.getSource('campus-buildings'))campusMap.setFeatureState({source:'campus-buildings',id:state.selectedFeatureId},{selected:true});
+  syncSelectedBuildingHighlight();
 }
 function featureCenter(feature){const coords=feature?.geometry?.coordinates?.[0]||[];const points=coords.slice(0,-1);if(!points.length)return CAMPUS_CENTER;return points.reduce((a,p)=>[a[0]+p[0]/points.length,a[1]+p[1]/points.length],[0,0]);}
 function moveToFeature(featureId,zoom=BUILDING_FOCUS_ZOOM){const feature=featureById(featureId);if(!feature){notify('此建築尚未連結校園地圖圖形。','error');return;}chooseFeature(featureId);campusMap?.flyTo({center:featureCenter(feature),zoom,pitch:state.viewMode==='3d'?62:0,bearing:-17,duration:850});}
@@ -266,8 +276,8 @@ async function handleAction(action,el){switch(action){
  case'back-map':case'mobile-map':state.view='map';state.mobileSection='map';render();break;
  case'mobile-list':state.mobileSection='list';render();break;
  case'clear-search':state.query='';render();break;
- case'close-detail':if(campusMap&&state.selectedFeatureId&&campusMap.getSource('campus-buildings'))campusMap.setFeatureState({source:'campus-buildings',id:state.selectedFeatureId},{selected:false});state.selectedBuildingId=null;state.selectedFeatureId=null;state.selectedPlaceId=null;render();break;
- case'focus-map':state.query='';state.filter='all';if(campusMap&&state.selectedFeatureId&&campusMap.getSource('campus-buildings'))campusMap.setFeatureState({source:'campus-buildings',id:state.selectedFeatureId},{selected:false});state.selectedBuildingId=null;state.selectedFeatureId=null;state.selectedPlaceId=null;state.mobileSection='map';campusMap?.easeTo({center:CAMPUS_CENTER,zoom:campusOverviewZoom(),pitch:state.viewMode==='3d'?62:0,bearing:-17,duration:850});render();break;
+ case'close-detail':if(campusMap&&state.selectedFeatureId&&campusMap.getSource('campus-buildings'))campusMap.setFeatureState({source:'campus-buildings',id:state.selectedFeatureId},{selected:false});state.selectedBuildingId=null;state.selectedFeatureId=null;state.selectedPlaceId=null;syncSelectedBuildingHighlight();render();break;
+ case'focus-map':state.query='';state.filter='all';if(campusMap&&state.selectedFeatureId&&campusMap.getSource('campus-buildings'))campusMap.setFeatureState({source:'campus-buildings',id:state.selectedFeatureId},{selected:false});state.selectedBuildingId=null;state.selectedFeatureId=null;state.selectedPlaceId=null;state.mobileSection='map';syncSelectedBuildingHighlight();campusMap?.easeTo({center:CAMPUS_CENTER,zoom:campusOverviewZoom(),pitch:state.viewMode==='3d'?62:0,bearing:-17,duration:850});render();break;
  case'locate':locate();break;
  case'report':if(!el.dataset.building&&!state.selectedBuildingId){notify('請先選擇已核實並發布的建築，再回報資料問題。','error');break;}state.modal={type:'report',buildingId:el.dataset.building||state.selectedBuildingId||''};render();break;
  case'close-modal':state.modal=null;render();break;
