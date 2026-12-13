@@ -59,9 +59,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .primary-button{border-color:#131118;background:#d7f36a;color:#171720;box-shadow:inset 0 2px 0 #f0ffac,0 4px 0 #68812d,0 6px 0 #111}
 .danger-button{border-color:#17131b;background:#ed5372;color:#fff2d3;box-shadow:inset 0 2px 0 #ff9db0,0 4px 0 #8e2942,0 6px 0 #111}
 .side-footer .location-message{grid-column:1/-1;margin:0;color:#756454;font-size:9px;line-height:1.5}.secondary-button:disabled,.mobile-nav button:disabled{opacity:.48;cursor:not-allowed;box-shadow:none}
-.map-stage{overflow:hidden;border:4px solid #0b0a10;border-radius:5px;background:#171720;min-width:0;box-shadow:inset 0 0 0 2px #60505d,0 0 0 2px #ed5372,0 9px 23px #0008}
-.map-stage:after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:repeating-linear-gradient(to bottom,transparent 0 5px,#09091018 6px 7px);mix-blend-mode:multiply}
-.map-canvas-host{position:absolute;inset:0;width:100%;height:100%;background:#171720}.maplibregl-canvas-container,.maplibregl-canvas{width:100%;height:100%;outline:0}
+.map-stage{overflow:hidden;border:4px solid #0b0a10;border-radius:5px;background:#fffdf7;min-width:0;box-shadow:inset 0 0 0 2px #60505d,0 0 0 2px #ed5372,0 9px 23px #0008}
+.map-stage:after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:repeating-linear-gradient(to bottom,transparent 0 5px,#d94b6809 6px 7px);mix-blend-mode:multiply}
+.map-canvas-host{position:absolute;inset:0;width:100%;height:100%;background:#fffdf7}.maplibregl-canvas-container,.maplibregl-canvas{width:100%;height:100%;outline:0}
 .map-topline{position:absolute;z-index:2;top:17px;left:17px;right:17px;pointer-events:none;display:flex;justify-content:space-between;gap:12px}
 .map-breadcrumb,.map-status{background:#211f2b;border:2px solid #0b0a10;border-radius:4px;box-shadow:inset 0 2px 0 #ffffff21,3px 4px 0 #e94c67;padding:9px 12px;font:900 9px ui-monospace,monospace;color:#e8ddb8;letter-spacing:.07em}
 .map-breadcrumb{display:flex;align-items:center;gap:10px}.map-breadcrumb strong{font-family:"Arial Black","Noto Sans TC",sans-serif;color:#fff0bd;font-size:13px}.map-breadcrumb span{color:#d7f36a;border-left:1px solid #5d5360;padding-left:10px}

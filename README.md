@@ -14,7 +14,7 @@ py -m http.server 8000
 
 ## 3D 校園圖
 
-- `data/campus-buildings.geojson` 含校園範圍 126 個 OpenStreetMap 建物輪廓及 OSM way ID，供選取、標示及連結 Firestore 建築文件。
+- `data/campus-buildings.geojson` 含校園範圍 126 個 OpenStreetMap 建物輪廓及 OSM way ID，供選取、標示及連結 Firestore 建築文件；`data/campus-boundary.geojson` 保存 OSM 國立中央大學校園關係邊界，用於限制地圖範圍並遮罩校區外底圖。
 - GeoJSON 由 OpenStreetMap API 校園範圍資料整理；資料與衍生資料依 Open Database License (ODbL) 提供。請保留畫面上的 `© OpenStreetMap contributors` 來源標示。資料來源：[OpenStreetMap Copyright](https://www.openstreetmap.org/copyright)。
 - MapLibre GL JS 載入 OpenFreeMap Liberty 向量圖層，顯示建物立體擠出、道路與地圖標籤。OpenFreeMap 服務及圖磚來源需遵循其[使用條款](https://openfreemap.org/)。
 - 地圖相機限制在中央大學校園及外圍約 400 公尺範圍；縮放不會退到桃園市、全台或全球視野。
@@ -60,4 +60,5 @@ npx -y firebase-tools@latest deploy --only firestore:rules
 - `js/service.js`：Google 登入、Firestore 查詢及資料寫入。
 - `js/app.js`：MapLibre 地圖、搜尋、定位、詳情與管理介面。
 - `data/campus-buildings.geojson`：可追溯來源的校園建物圖徵。
+- `data/campus-boundary.geojson`：OpenStreetMap 國立中央大學校園邊界（relation/18727079），依 ODbL-1.0 標示來源。
 - `firebase.json`、`.firebaserc`、`firestore.rules`：Firebase 專案與規則設定。
