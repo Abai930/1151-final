@@ -5,6 +5,9 @@ const root=document.querySelector('#app');
 const toastRegion=document.querySelector('#toast-region');
 const state={user:service.currentUser(),view:'map',adminTab:'reports',query:'',selectedBuildingId:null,selectedFeatureId:null,selectedPlaceId:null,activeFloorId:null,modal:null,filter:'all',gps:null,locationMessage:'',mobileSection:'list',viewMode:'3d',geoFeatures:[],geoError:'',connectionError:''};
 let campusMap=null, gpsMarker=null, geoLoadPromise=null;
+const CAMPUS_CENTER=[121.19081,24.96839];
+const CAMPUS_BOUNDS=[[121.1808,24.9609],[121.2028,24.9759]];
+const campusOverviewZoom=()=>window.innerWidth<700?15.25:15.85;
 const parkedMap=document.createElement('div');parkedMap.className='map-parking';parkedMap.setAttribute('aria-hidden','true');document.body.append(parkedMap);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon=(name,cls='')=>{const paths={search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',pin:'<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',building:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M9 7h2m2 0h2M9 11h2m2 0h2M9 15h2m2 0h2M10 21v-3h4v3"/>',chevron:'<path d="m9 18 6-6-6-6"/>',close:'<path d="m18 6-12 12M6 6l12 12"/>',plus:'<path d="M12 5v14M5 12h14"/>',home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1z"/>',list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',report:'<path d="M12 9v4m0 4h.01"/><path d="M10.3 3.9 2 18.1A2 2 0 0 0 3.7 21h16.6a2 2 0 0 0 1.7-2.9L13.7 3.9a2 2 0 0 0-3.4 0Z"/>',shield:'<path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/>',refresh:'<path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.8-2L20 12M4 12l2.6 5a7 7 0 0 0 11.8-2"/>',locate:'<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>',zoomIn:'<circle cx="11" cy="11" r="7"/><path d="M11 8v6m-3-3h6m5 8-4-4"/>',zoomOut:'<circle cx="11" cy="11" r="7"/><path d="M8 11h6m5 8-4-4"/>',logout:'<path d="M10 17l5-5-5-5m5 5H3"/><path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6"/>',edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/>',check:'<path d="m5 12 4 4L19 6"/>',upload:'<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5m5-5v12"/>',layers:'<path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5m-18 5 9 5 9-5"/>',clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',map:'<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15m6-12v15"/>',arrow:'<path d="M5 12h14m-7-7 7 7-7 7"/>'};return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]||''}</svg>`;};
@@ -34,7 +37,7 @@ function ensureCampusMap(){
   const container=root.querySelector('#campus-map');if(!container)return;
   if(!maplibregl?.Map){state.geoError='地圖程式載入失敗，請確認網路連線後重新整理。';return;}
   if(!campusMap){
-    campusMap=new maplibregl.Map({container,style:'https://tiles.openfreemap.org/styles/liberty',center:[121.19155,24.96844],zoom:15.35,pitch:state.viewMode==='3d'?55:0,bearing:-17,antialias:true,attributionControl:false,cooperativeGestures:true});
+    campusMap=new maplibregl.Map({container,style:'https://tiles.openfreemap.org/styles/liberty',center:CAMPUS_CENTER,zoom:campusOverviewZoom(),minZoom:window.innerWidth<700?15.15:15.55,maxZoom:19.5,maxBounds:CAMPUS_BOUNDS,pitch:state.viewMode==='3d'?55:0,bearing:-17,antialias:true,attributionControl:false,cooperativeGestures:true});
     campusMap.addControl(new maplibregl.AttributionControl({compact:true,customAttribution:'© OpenFreeMap'}),'bottom-right');
     campusMap.on('load',async()=>{
       try{
@@ -65,7 +68,7 @@ function chooseFeature(id){
   state.selectedFeatureId=String(id);state.selectedBuildingId=linkedBuilding(state.selectedFeatureId)?.id||null;state.selectedPlaceId=null;state.activeFloorId=null;state.mobileSection='details';
   if(campusMap?.getSource('campus-buildings'))campusMap.setFeatureState({source:'campus-buildings',id:state.selectedFeatureId},{selected:true});
 }
-function featureCenter(feature){const coords=feature?.geometry?.coordinates?.[0]||[];const points=coords.slice(0,-1);if(!points.length)return [121.19155,24.96844];return points.reduce((a,p)=>[a[0]+p[0]/points.length,a[1]+p[1]/points.length],[0,0]);}
+function featureCenter(feature){const coords=feature?.geometry?.coordinates?.[0]||[];const points=coords.slice(0,-1);if(!points.length)return CAMPUS_CENTER;return points.reduce((a,p)=>[a[0]+p[0]/points.length,a[1]+p[1]/points.length],[0,0]);}
 function moveToFeature(featureId,zoom=17){const feature=featureById(featureId);if(!feature){notify('此建築尚未連結校園地圖圖形。','error');return;}chooseFeature(featureId);campusMap?.flyTo({center:featureCenter(feature),zoom,pitch:state.viewMode==='3d'?55:0,bearing:-17,duration:850});}
 
 function renderLogin(){return `<main class="login-screen"><section class="login-card"><div class="login-brand"><span class="brand-mark">N</span><div><div class="brand-name">中大校園圖譜</div><span class="brand-caption">NATIONAL CENTRAL UNIVERSITY · CAMPUS ATLAS</span></div></div><span class="eyebrow">NCU · TAOYUAN</span><h1>校園裡，<br>去哪裡？</h1><p>登入後即可瀏覽 3D 校園圖、搜尋建築與室內地點，並回報需要核實的資料。</p><button class="google-button" data-action="login"><span class="google-g">G</span>使用 Google 帳號登入</button><p class="login-note">室內位置只會顯示已取得授權並完成核實的資料。</p></section></main>`;}
@@ -156,7 +159,7 @@ async function handleAction(action,el){switch(action){
  case'mobile-list':state.mobileSection='list';render();break;
  case'clear-search':state.query='';render();break;
  case'close-detail':if(campusMap&&state.selectedFeatureId&&campusMap.getSource('campus-buildings'))campusMap.setFeatureState({source:'campus-buildings',id:state.selectedFeatureId},{selected:false});state.selectedBuildingId=null;state.selectedFeatureId=null;state.selectedPlaceId=null;render();break;
- case'focus-map':state.query='';state.filter='all';if(campusMap&&state.selectedFeatureId&&campusMap.getSource('campus-buildings'))campusMap.setFeatureState({source:'campus-buildings',id:state.selectedFeatureId},{selected:false});state.selectedBuildingId=null;state.selectedFeatureId=null;state.selectedPlaceId=null;state.mobileSection='map';campusMap?.easeTo({center:[121.19155,24.96844],zoom:15.35,pitch:state.viewMode==='3d'?55:0,bearing:-17,duration:850});render();break;
+ case'focus-map':state.query='';state.filter='all';if(campusMap&&state.selectedFeatureId&&campusMap.getSource('campus-buildings'))campusMap.setFeatureState({source:'campus-buildings',id:state.selectedFeatureId},{selected:false});state.selectedBuildingId=null;state.selectedFeatureId=null;state.selectedPlaceId=null;state.mobileSection='map';campusMap?.easeTo({center:CAMPUS_CENTER,zoom:campusOverviewZoom(),pitch:state.viewMode==='3d'?55:0,bearing:-17,duration:850});render();break;
  case'locate':locate();break;
  case'report':if(!el.dataset.building&&!state.selectedBuildingId){notify('請先選擇已核實並發布的建築，再回報資料問題。','error');break;}state.modal={type:'report',buildingId:el.dataset.building||state.selectedBuildingId||''};render();break;
  case'close-modal':state.modal=null;render();break;
