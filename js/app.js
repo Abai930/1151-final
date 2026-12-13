@@ -1,4 +1,5 @@
 import { service } from './service.js';
+import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.22.0/dist/maplibre-gl.mjs';
 
 const root=document.querySelector('#app');
 const toastRegion=document.querySelector('#toast-region');
@@ -18,7 +19,7 @@ function render(){
   state.user=service.currentUser();
   root.innerHTML=state.user?state.view==='admin'&&state.user.role==='admin'?renderAdmin():renderMap():renderLogin();
   const mapHost=root.querySelector('.map-canvas-host');
-  if(oldMap){if(mapHost)mapHost.append(oldMap);else parkedMap.append(oldMap);}
+  if(oldMap){if(mapHost)mapHost.replaceWith(oldMap);else parkedMap.append(oldMap);}
   bind();
   if(state.user&&state.view==='map')ensureCampusMap();
   if(state.modal?.type==='report'&&!buildings().length)root.querySelector('[data-action="modal-submit"]')?.setAttribute('disabled','');
@@ -31,7 +32,7 @@ function linkedBuilding(featureId){return buildings().find(b=>b.geoJsonFeatureId
 function selectedFeature(){return state.selectedFeatureId?featureById(state.selectedFeatureId):null;}
 function ensureCampusMap(){
   const container=root.querySelector('#campus-map');if(!container)return;
-  if(!window.maplibregl){state.geoError='地圖程式載入失敗，請確認網路連線後重新整理。';return;}
+  if(!maplibregl?.Map){state.geoError='地圖程式載入失敗，請確認網路連線後重新整理。';return;}
   if(!campusMap){
     campusMap=new maplibregl.Map({container,style:'https://tiles.openfreemap.org/styles/liberty',center:[121.19155,24.96844],zoom:15.35,pitch:state.viewMode==='3d'?55:0,bearing:-17,antialias:true,attributionControl:false,cooperativeGestures:true});
     campusMap.addControl(new maplibregl.AttributionControl({compact:true,customAttribution:'© OpenFreeMap'}),'bottom-right');
