@@ -4,6 +4,7 @@ import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.22.0/dist/maplibre-
 const root=document.querySelector('#app');
 const toastRegion=document.querySelector('#toast-region');
 const state={user:service.currentUser(),view:'map',adminTab:'reports',query:'',selectedBuildingId:null,selectedFeatureId:null,selectedPlaceId:null,activeFloorId:null,modal:null,filter:'all',gps:null,locationMessage:'',mobileSection:'list',viewMode:'3d',geoFeatures:[],geoError:'',connectionError:''};
+let searchCompositionActive=false, searchCompositionPending=false;
 let campusMap=null, gpsMarker=null, geoLoadPromise=null, boundaryLoadPromise=null;
 const CAMPUS_CENTER=[121.19081,24.96839];
 const CAMPUS_FRONT_GATE=[121.1980231,24.9683446];
@@ -182,6 +183,13 @@ function adminContent(){const submissions=run(()=>service.getSubmissions(state.f
   if(state.adminTab==='import')return `<div class="admin-grid"><section class="admin-card"><h2>批次匯入 JSON</h2><p>僅接受管理員輸入。資料會逐列驗證，不會以匯入內容覆蓋其他欄位。預設不發布；正式上架前仍須逐筆核實。</p><div class="field" style="margin-top:15px"><label>貼上 JSON 資料</label><textarea class="json-box" data-import-json placeholder='{"buildings":[{"id":"...","officialName":"...","source":"...","published":false}],"floors":[],"places":[]}'></textarea></div><div class="admin-toolbar"><label class="secondary-button">${icon('upload')} 選擇 JSON 檔<input type="file" data-import-file accept="application/json,.json" hidden></label><button class="primary-button" data-action="import-json">驗證並匯入</button></div><div class="hint-box">欄位：<code>buildings[]</code> 建築；<code>floors[]</code> 樓層；<code>places[]</code> 房間。每筆需提供資料來源，樓層及地點亦需引用有效 ID。</div></section><aside class="admin-card"><h2>匯入原則</h2><p>發布前須確認資料來源與授權、圖檔版本、房間座標。匯入不繞過欄位驗證或 Firebase 管理員權限。</p><div class="hint-box" style="margin-top:15px">${bs.length} 筆建築<br>${floors.length} 筆樓層<br>${places.length} 筆地點</div></aside></div>`;
   const logs=run(()=>service.getLogs())||[];return `<section class="admin-card"><div class="admin-toolbar" style="margin-top:0"><div><h2>資料更新紀錄</h2><p>管理員操作時間、資料類型及處理摘要。</p></div><span class="muted" style="font-size:10px">${logs.length} 筆紀錄</span></div>${logs.length?`<div class="log-list">${logs.map(l=>`<div class="log-row"><time>${new Date(l.timestamp).toLocaleString('zh-TW')}</time><span>${esc(l.entityType)} · ${esc(l.action)}</span><span>${esc(l.summary)}</span></div>`).join('')}</div>`:`<div class="empty-state"><strong>目前沒有更新紀錄</strong>建築、樓層、地點及回報處理操作會記錄於此。</div>`}</section>`;
 }
+function rerenderSearchFrom(input){
+ const start=input.selectionStart??input.value.length,end=input.selectionEnd??start,direction=input.selectionDirection||'none';
+ const selector=input.closest('.top-search')?'.top-search [data-search]':'.side-panel [data-search]';
+ render();
+ const next=root.querySelector(selector)||root.querySelector('[data-search]');
+ if(next){next.focus({preventScroll:true});next.setSelectionRange(start,end,direction);}
+}
 function bind(){
  root.querySelectorAll('[data-action]').forEach(el=>el.addEventListener('click',async e=>{e.preventDefault();const action=el.dataset.action;if(action==='modal-backdrop'&&e.target!==el)return;await handleAction(action,el);}));
  root.querySelectorAll('[data-result-building]').forEach(el=>el.addEventListener('click',()=>{
@@ -191,7 +199,19 @@ function bind(){
    else if(buildingId){state.selectedBuildingId=buildingId;const record=buildings().find(b=>b.id===buildingId);if(record?.geoJsonFeatureId)moveToFeature(record.geoJsonFeatureId);else notify('此建築尚未連結校園 GeoJSON 圖形。','error');}
    state.mobileSection='list';render();
  }));
- root.querySelectorAll('[data-search]').forEach(input=>input.addEventListener('input',()=>{state.query=input.value;const pos=input.selectionStart;render();const nxt=root.querySelector('.side-panel [data-search]')||root.querySelector('.top-search [data-search]');if(nxt){nxt.focus();nxt.setSelectionRange(pos,pos);}}));
+ root.querySelectorAll('[data-search]').forEach(input=>{
+   input.setAttribute('lang','zh-Hant');
+   input.addEventListener('compositionstart',()=>{searchCompositionActive=true;searchCompositionPending=false;});
+   input.addEventListener('compositionend',()=>{
+     searchCompositionActive=false;searchCompositionPending=true;state.query=input.value;
+     requestAnimationFrame(()=>{if(!searchCompositionPending)return;searchCompositionPending=false;state.query=input.value;if(input.isConnected)rerenderSearchFrom(input);});
+   });
+   input.addEventListener('input',event=>{
+     state.query=input.value;
+     if(searchCompositionActive||event.isComposing||searchCompositionPending)return;
+     rerenderSearchFrom(input);
+   });
+ });
  root.querySelectorAll('[data-filter]').forEach(el=>el.addEventListener('click',()=>{state.filter=el.dataset.filter;render();}));
  root.querySelectorAll('[data-admin-tab]').forEach(el=>el.addEventListener('click',()=>{state.adminTab=el.dataset.adminTab;render();}));
  const reportBuilding=root.querySelector('#report-building');if(reportBuilding)reportBuilding.addEventListener('change',()=>{state.modal.buildingId=reportBuilding.value;render();});
