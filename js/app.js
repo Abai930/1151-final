@@ -7,7 +7,7 @@ const state={user:service.currentUser(),view:'map',adminTab:'reports',query:'',s
 let searchCompositionActive=false, searchCompositionPending=false;
 let campusMap=null, gpsMarker=null, geoLoadPromise=null, boundaryLoadPromise=null, boundaryOverlayFrame=0;
 const CAMPUS_CENTER=[121.19081,24.96839];
-const CAMPUS_BOUNDS=[[121.1848596,24.9650565],[121.1967519,24.9717322]];
+const CAMPUS_BOUNDS=[[121.18356,24.96385],[121.19805,24.97294]];
 const BUILDING_FOCUS_ZOOM=18, BUILDING_FOCUS_EXIT_ZOOM=17.4;
 const campusOverviewZoom=()=>window.innerWidth<700?16.35:17;
 const campusMinimumZoom=()=>window.innerWidth<700?16.05:16.15;
@@ -135,7 +135,7 @@ function ensureCampusMap(){
         if(boundary){
           campusMap.addSource('campus-boundary',{type:'geojson',data:boundary});
           campusMap.addSource('campus-outside-mask',{type:'geojson',data:outsideCampusMask(boundary)});
-          campusMap.addLayer({id:'campus-outside-mask',type:'fill',source:'campus-outside-mask',paint:{'fill-color':'#fffdf7','fill-opacity':1,'fill-antialias':false}});
+          campusMap.addLayer({id:'campus-outside-mask',type:'fill',source:'campus-outside-mask',paint:{'fill-color':'#fffdf7','fill-opacity':0.9,'fill-antialias':false}});
           state.campusBoundary=boundary;
         }
         campusMap.addSource('selected-campus-building',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
