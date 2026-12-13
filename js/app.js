@@ -3,9 +3,9 @@ import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.22.0/dist/maplibre-
 
 const root=document.querySelector('#app');
 const toastRegion=document.querySelector('#toast-region');
-const state={user:service.currentUser(),view:'map',adminTab:'reports',query:'',selectedBuildingId:null,selectedFeatureId:null,selectedPlaceId:null,activeFloorId:null,modal:null,filter:'all',gps:null,locationMessage:'',mobileSection:'list',viewMode:'3d',geoFeatures:[],geoError:'',connectionError:''};
+const state={user:service.currentUser(),view:'map',adminTab:'reports',query:'',selectedBuildingId:null,selectedFeatureId:null,selectedPlaceId:null,activeFloorId:null,modal:null,filter:'all',gps:null,locationMessage:'',mobileSection:'list',viewMode:'3d',geoFeatures:[],campusBoundary:null,geoError:'',connectionError:''};
 let searchCompositionActive=false, searchCompositionPending=false;
-let campusMap=null, gpsMarker=null, geoLoadPromise=null, boundaryLoadPromise=null;
+let campusMap=null, gpsMarker=null, geoLoadPromise=null, boundaryLoadPromise=null, boundaryOverlayFrame=0;
 const CAMPUS_CENTER=[121.19081,24.96839];
 const CAMPUS_FRONT_GATE=[121.1980231,24.9683446];
 const CAMPUS_BOUNDS=[[121.18386,24.96479],[CAMPUS_FRONT_GATE[0]+0.0025,24.97263]];
@@ -26,8 +26,10 @@ function render(){
   root.innerHTML=state.user?state.view==='admin'&&state.user.role==='admin'?renderAdmin():renderMap():renderLogin();
   const mapHost=root.querySelector('.map-canvas-host');
   if(oldMap){if(mapHost)mapHost.replaceWith(oldMap);else parkedMap.append(oldMap);}
+  ensureCampusBoundaryOverlay();
   bind();
   if(state.user&&state.view==='map')ensureCampusMap();
+  scheduleBoundaryOverlayUpdate();
   if(state.modal?.type==='report'&&!buildings().length)root.querySelector('[data-action="modal-submit"]')?.setAttribute('disabled','');
   const error=service.lastError(),message=error?.message||'';
   if(message&&message!==state.connectionError){state.connectionError=message;notify(`Firebase 連線問題：${message}`,'error');}
@@ -36,6 +38,13 @@ function render(){
 function featureById(id){return state.geoFeatures.find(f=>String(f.properties?.osm_id||f.id)===String(id))||null;}
 function linkedBuilding(featureId){return buildings().find(b=>b.geoJsonFeatureId===featureId)||null;}
 function selectedFeature(){return state.selectedFeatureId?featureById(state.selectedFeatureId):null;}
+function ensureCampusBoundaryOverlay(){
+  const stage=root.querySelector('.map-stage');if(!stage||stage.querySelector('.campus-boundary-overlay'))return;
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('class','campus-boundary-overlay');svg.setAttribute('aria-hidden','true');
+  svg.innerHTML='<defs><filter id="campus-boundary-white-blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="17"/></filter><filter id="campus-boundary-pink-blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="24"/></filter></defs><path data-campus-boundary-path class="campus-boundary-feather" filter="url(#campus-boundary-white-blur)"/><path data-campus-boundary-path class="campus-boundary-haze" filter="url(#campus-boundary-pink-blur)"/>';
+  stage.insertBefore(svg,stage.querySelector('.map-topline'));
+}
 function styleCampusBasemap(){
   for(const layer of campusMap.getStyle()?.layers||[]){
     const id=layer.id;
@@ -76,6 +85,25 @@ function outsideCampusMask(boundary){
   const campusOuters=campusPolygons.map(rings=>rings[0]?.slice().reverse()).filter(ring=>Array.isArray(ring)&&ring.length>3);
   return {type:'Feature',properties:{name:'Outside National Central University'},geometry:{type:'Polygon',coordinates:[outer,...campusOuters]}};
 }
+function scheduleBoundaryOverlayUpdate(){
+  if(boundaryOverlayFrame)return;
+  boundaryOverlayFrame=requestAnimationFrame(()=>{
+    boundaryOverlayFrame=0;
+    const paths=root.querySelectorAll('[data-campus-boundary-path]');
+    if(!paths.length||!campusMap||!state.campusBoundary)return;
+    const segments=[];
+    for(const feature of state.campusBoundary.features||[]){
+      const geometry=feature.geometry;
+      const polygons=geometry?.type==='Polygon'?[geometry.coordinates]:geometry?.type==='MultiPolygon'?geometry.coordinates:[];
+      for(const polygon of polygons){
+        const ring=polygon[0];if(!ring?.length)continue;
+        const points=ring.map(([lng,lat])=>campusMap.project([lng,lat]));
+        segments.push(`M${points.map(point=>`${point.x.toFixed(1)},${point.y.toFixed(1)}`).join('L')}Z`);
+      }
+    }
+    for(const path of paths)path.setAttribute('d',segments.join(''));
+  });
+}
 function ensureCampusMap(){
   const container=root.querySelector('#campus-map');if(!container)return;
   if(!maplibregl?.Map){state.geoError='地圖程式載入失敗，請確認網路連線後重新整理。';return;}
@@ -98,14 +126,16 @@ function ensureCampusMap(){
           campusMap.addSource('campus-boundary',{type:'geojson',data:boundary});
           campusMap.addSource('campus-outside-mask',{type:'geojson',data:outsideCampusMask(boundary)});
           campusMap.addLayer({id:'campus-outside-mask',type:'fill',source:'campus-outside-mask',paint:{'fill-color':'#fffdf7','fill-opacity':0.88,'fill-antialias':false}});
-          campusMap.addLayer({id:'campus-boundary-haze',type:'line',source:'campus-boundary',paint:{'line-color':'#d63867','line-width':['interpolate',['linear'],['zoom'],15,38,18,64],'line-blur':['interpolate',['linear'],['zoom'],15,30,18,44],'line-opacity':0.64}});
-          campusMap.addLayer({id:'campus-boundary-feather',type:'line',source:'campus-boundary',paint:{'line-color':'#fffdf7','line-width':['interpolate',['linear'],['zoom'],15,20,18,36],'line-blur':['interpolate',['linear'],['zoom'],15,15,18,27],'line-opacity':0.55}});
+          state.campusBoundary=boundary;
         }
         campusMap.on('mouseenter','campus-footprints',()=>campusMap.getCanvas().style.cursor='pointer');
         campusMap.on('mouseleave','campus-footprints',()=>campusMap.getCanvas().style.cursor='');
         campusMap.on('click','campus-footprints',event=>{const id=event.features?.[0]?.properties?.osm_id;if(!id)return;chooseFeature(id);render();});
         if(state.selectedFeatureId)campusMap.setFeatureState({source:'campus-buildings',id:state.selectedFeatureId},{selected:true});
+        campusMap.on('move',scheduleBoundaryOverlayUpdate);
+        campusMap.on('resize',scheduleBoundaryOverlayUpdate);
         render();
+        scheduleBoundaryOverlayUpdate();
       }catch(error){state.geoError='校園建物資料載入失敗；可先使用建築清單。';notify(error.message,'error');render();}
     });
     campusMap.on('error',event=>{if(event?.error?.message)console.warn('MapLibre:',event.error.message);});
