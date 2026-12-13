@@ -14,10 +14,10 @@ py -m http.server 8000
 
 ## 3D 校園圖
 
-- `data/campus-buildings.geojson` 含校園範圍 126 個 OpenStreetMap 建物輪廓及 OSM way ID，供選取、標示及連結 Firestore 建築文件；`data/campus-boundary.geojson` 保存 OSM 國立中央大學校園關係邊界，用於淡化校區外底圖並呈現柔化邊緣。
+- `data/campus-buildings.geojson` 含校園範圍 126 個 OpenStreetMap 建物輪廓及 OSM way ID，供選取、標示及連結 Firestore 建築文件；`data/campus-boundary.geojson` 保存 OSM 國立中央大學校園關係邊界，用於限制可移動範圍及將校區外遮成白底。
 - GeoJSON 由 OpenStreetMap API 校園範圍資料整理；資料與衍生資料依 Open Database License (ODbL) 提供。請保留畫面上的 `© OpenStreetMap contributors` 來源標示。資料來源：[OpenStreetMap Copyright](https://www.openstreetmap.org/copyright)。
 - MapLibre GL JS 載入 OpenFreeMap Liberty 向量圖層，顯示建物立體擠出、道路與地圖標籤。OpenFreeMap 服務及圖磚來源需遵循其[使用條款](https://openfreemap.org/)。
-- 地圖相機主要在校園北、西側向外延伸約 100 公尺；東側正門方向約 250 公尺，南側約 30 公尺，以收住後門方向的視野。校界採柔霧羽化效果，縮放不會退到桃園市、全台或全球視野。
+- 地圖相機與可見圖資限制在 OpenStreetMap 國立中央大學校園邊界；校區外保持純白留白。3D 建物依圖磚高度以冷白光和藍青色漸層呈現，不自行推算樓高。
 - GeoJSON 中未提供可靠高度的建物，以底圖圖磚提供的 3D 建物顯示；本專案不自行推算樓高。OSM 名稱與輪廓是地圖參考資料，未與已發布的 Firebase 建築文件連結前，介面會標示「尚未校方核實」。
 - OSM 建物與校方正式資料以 `buildings/{buildingId}.geoJsonFeatureId` 對應（例如 `way/202806573`）。
 - Google Maps 僅作視覺參考，未複製或嵌入 Google Maps 圖磚、截圖或資料。
