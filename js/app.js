@@ -6,7 +6,7 @@ const toastRegion=document.querySelector('#toast-region');
 const state={user:service.currentUser(),view:'map',adminTab:'reports',query:'',selectedBuildingId:null,selectedFeatureId:null,selectedPlaceId:null,activeFloorId:null,modal:null,filter:'all',gps:null,locationMessage:'',mobileSection:'list',viewMode:'3d',geoFeatures:[],geoError:'',connectionError:''};
 let campusMap=null, gpsMarker=null, geoLoadPromise=null, boundaryLoadPromise=null;
 const CAMPUS_CENTER=[121.19081,24.96839];
-const CAMPUS_BOUNDS=[[121.1825,24.9632],[121.1992,24.9736]];
+const CAMPUS_BOUNDS=[[121.18386,24.96479],[121.19705,24.97263]];
 const campusOverviewZoom=()=>window.innerWidth<700?16.35:17;
 const campusMinimumZoom=()=>window.innerWidth<700?16.05:16.15;
 const parkedMap=document.createElement('div');parkedMap.className='map-parking';parkedMap.setAttribute('aria-hidden','true');document.body.append(parkedMap);
@@ -96,7 +96,8 @@ function ensureCampusMap(){
           campusMap.addSource('campus-boundary',{type:'geojson',data:boundary});
           campusMap.addSource('campus-outside-mask',{type:'geojson',data:outsideCampusMask(boundary)});
           campusMap.addLayer({id:'campus-outside-mask',type:'fill',source:'campus-outside-mask',paint:{'fill-color':'#fffdf7','fill-opacity':0.88,'fill-antialias':false}});
-          campusMap.addLayer({id:'campus-boundary-edge',type:'line',source:'campus-boundary',paint:{'line-color':'#fffdf7','line-width':['interpolate',['linear'],['zoom'],15,18,18,30],'line-blur':['interpolate',['linear'],['zoom'],15,10,18,18],'line-opacity':0.9}});
+          campusMap.addLayer({id:'campus-boundary-haze',type:'line',source:'campus-boundary',paint:{'line-color':'#c65380','line-width':['interpolate',['linear'],['zoom'],15,30,18,52],'line-blur':['interpolate',['linear'],['zoom'],15,20,18,34],'line-opacity':0.24}});
+          campusMap.addLayer({id:'campus-boundary-feather',type:'line',source:'campus-boundary',paint:{'line-color':'#fffdf7','line-width':['interpolate',['linear'],['zoom'],15,16,18,26],'line-blur':['interpolate',['linear'],['zoom'],15,11,18,18],'line-opacity':0.68}});
         }
         campusMap.on('mouseenter','campus-footprints',()=>campusMap.getCanvas().style.cursor='pointer');
         campusMap.on('mouseleave','campus-footprints',()=>campusMap.getCanvas().style.cursor='');
