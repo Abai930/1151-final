@@ -5,7 +5,7 @@ const root=document.querySelector('#app');
 const toastRegion=document.querySelector('#toast-region');
 const state={user:service.currentUser(),view:'map',adminTab:'reports',query:'',selectedBuildingId:null,selectedFeatureId:null,selectedPlaceId:null,activeFloorId:null,modal:null,filter:'all',gps:null,locationMessage:'',mobileSection:'list',viewMode:'3d',geoFeatures:[],modelFeatures:[],geoError:'',connectionError:''};
 let searchCompositionActive=false, searchCompositionPending=false;
-let campusMap=null, gpsMarker=null, geoLoadPromise=null, modelGeoLoadPromise=null, boundaryLoadPromise=null;
+let campusMap=null, gpsMarker=null, geoLoadPromise=null, modelGeoLoadPromise=null, boundaryLoadPromise=null, outsideGeoLoadPromise=null;
 const CAMPUS_CENTER=[121.19081,24.96839];
 const CAMPUS_FRONT_GATE=[121.1980231,24.9683446];
 const CAMPUS_BOUNDS=[[121.18356,24.96385],[CAMPUS_FRONT_GATE[0]+0.0025,24.97294]];
@@ -81,6 +81,28 @@ function buildingHeight(feature){
   const type=String(props.building||'').toLowerCase();
   if(type.includes('dormitory')||type.includes('residential'))return 22;
   return 14;
+}
+function metersFromOsmHeight(value){
+  const text=String(value??'').trim().toLowerCase();
+  const amount=Number.parseFloat(text);
+  if(!Number.isFinite(amount)||amount<=0)return 0;
+  return /\bft\b|feet|foot/.test(text)?amount*0.3048:amount;
+}
+function outsideBuildingHeight(feature){
+  const props=feature?.properties||{};
+  const taggedHeight=metersFromOsmHeight(props.height||props['building:height']);
+  if(taggedHeight>0)return Math.min(taggedHeight,80);
+  const levels=Number.parseFloat(props['building:levels']||props.levels);
+  if(Number.isFinite(levels)&&levels>0)return Math.min(levels*3.2,60);
+  // OSM has no surveyed height for most neighboring buildings; keep the requested shallow massing.
+  return 3.2;
+}
+function enrichOutsideBuildings(collection){
+  return {...collection,features:(collection.features||[]).map(feature=>{
+    const props=feature.properties||{},taggedBase=metersFromOsmHeight(props.min_height||props['building:min_height']);
+    const base=taggedBase||Math.max(0,Number.parseFloat(props['building:min_level']||0)*3.2);
+    return {...feature,geometry:normalizeBuildingGeometry(feature.geometry),properties:{...props,render_min_height:base,render_height:Math.max(base+0.5,outsideBuildingHeight(feature))}};
+  })};
 }
 function signedRingArea(ring){
   // Normalize OSM rings before MapLibre triangulates their 3D faces.
@@ -180,14 +202,14 @@ function campusBoundaryGeometry(boundary){
   });
   return polygons.length?{type:'MultiPolygon',coordinates:polygons}:null;
 }
-function addOutsideCampusBuildings(boundary){
-  const sourceLayer=campusMap.getStyle()?.layers?.find(layer=>layer.id==='building-3d');
+function addOutsideCampusBuildings(boundary,collection){
   const campusGeometry=campusBoundaryGeometry(boundary);
-  if(!sourceLayer||!campusGeometry)return;
+  if(!campusGeometry||!collection?.features?.length)return;
+  campusMap.addSource('campus-outside-building-models-source',{type:'geojson',data:collection});
   campusMap.addLayer({
-    id:'campus-outside-building-models',type:'fill-extrusion',source:sourceLayer.source,'source-layer':sourceLayer['source-layer'],minzoom:sourceLayer.minzoom||16,
-    filter:['all',sourceLayer.filter||['has','building'],['!', ['within',campusGeometry]]],
-    paint:{'fill-extrusion-color':'#dfe5eb','fill-extrusion-base':sourceLayer.paint?.['fill-extrusion-base']||['get','render_min_height'],'fill-extrusion-height':sourceLayer.paint?.['fill-extrusion-height']||['get','render_height'],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}
+    id:'campus-outside-building-models',type:'fill-extrusion',source:'campus-outside-building-models-source',minzoom:16,
+    filter:['all',['has','building'],['!', ['within',campusGeometry]]],
+    paint:{'fill-extrusion-color':'#dfe5eb','fill-extrusion-base':['get','render_min_height'],'fill-extrusion-height':['get','render_height'],'fill-extrusion-opacity':0.92,'fill-extrusion-vertical-gradient':true}
   });
 }
 function syncSelectedBuildingHighlight(){
@@ -212,13 +234,14 @@ function ensureCampusMap(){
         if(!geoLoadPromise)geoLoadPromise=fetch('data/campus-buildings.geojson').then(r=>{if(!r.ok)throw Error('校園 GeoJSON 載入失敗');return r.json();}).then(enrichCampusBuildings);
         if(!modelGeoLoadPromise)modelGeoLoadPromise=fetch('data/campus-building-models.geojson').then(r=>{if(!r.ok)throw Error('校園建築模型 GeoJSON 載入失敗');return r.json();}).then(enrichCampusBuildings);
         if(!boundaryLoadPromise)boundaryLoadPromise=fetch('data/campus-boundary.geojson').then(r=>{if(!r.ok)throw Error('校園邊界 GeoJSON 載入失敗');return r.json();}).catch(error=>{console.warn(error.message);return null;});
-        const [geo,modelGeo,boundary]=await Promise.all([geoLoadPromise,modelGeoLoadPromise,boundaryLoadPromise]);state.geoFeatures=geo.features||[];state.modelFeatures=modelGeo.features||[];
+        if(!outsideGeoLoadPromise)outsideGeoLoadPromise=fetch('data/outside-buildings.geojson').then(r=>{if(!r.ok)throw Error('校外建物 GeoJSON 載入失敗');return r.json();}).then(enrichOutsideBuildings).catch(error=>{console.warn(error.message);return {type:'FeatureCollection',features:[]};});
+        const [geo,modelGeo,boundary,outsideGeo]=await Promise.all([geoLoadPromise,modelGeoLoadPromise,boundaryLoadPromise,outsideGeoLoadPromise]);state.geoFeatures=geo.features||[];state.modelFeatures=modelGeo.features||[];
         if(!campusMap||!campusMap.isStyleLoaded())return;
         styleCampusBasemap();
         if(boundary){
           campusMap.addSource('campus-outside-mask',{type:'geojson',data:outsideCampusMask(boundary)});
           campusMap.addLayer({id:'campus-outside-mask',type:'fill',source:'campus-outside-mask',paint:{'fill-color':'#ffffff','fill-opacity':0.94,'fill-antialias':false}});
-          addOutsideCampusBuildings(boundary);
+          addOutsideCampusBuildings(boundary,outsideGeo);
         }
         campusMap.addSource('campus-building-shadows',{type:'geojson',data:campusShadows(modelGeo)});
         campusMap.addSource('campus-building-shadow-halos',{type:'geojson',data:campusShadowHalos(modelGeo)});
