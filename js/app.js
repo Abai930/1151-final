@@ -10,6 +10,7 @@ const CAMPUS_CENTER=[121.19081,24.96839];
 const CAMPUS_FRONT_GATE=[121.1980231,24.9683446];
 const CAMPUS_BOUNDS=[[121.18356,24.96385],[CAMPUS_FRONT_GATE[0]+0.0025,24.97294]];
 const CAMPUS_LIGHT_AZIMUTH=210;
+const CAMPUS_LIGHT_POLAR=38;
 const PRIMARY_BUILDING_LABELS=new Set(['總圖書館','行政大樓','教學研究綜合大樓','大講堂','大禮堂','文學一館','文學二館','人文社會科學大樓','理學院教學館(普化實驗大樓)','科學二館(理學院大樓)','工程一館','工程五館','志希館','志道樓','鴻經館','依仁堂','松苑餐廳','客家學院','健雄館','管理學院二館','綜教館(語言中心)','第二行政中心','地球科學院','國鼎圖書資料館','遊藝館','松果館(育成中心)']);
 const BUILDING_FOCUS_ZOOM=18, BUILDING_FOCUS_EXIT_ZOOM=17.4;
 const campusOverviewZoom=()=>window.innerWidth<700?16.35:17;
@@ -70,7 +71,7 @@ function styleCampusBasemap(){
       campusMap.setPaintProperty(id,'text-halo-width',2);
     }
   }
-  try{if(typeof campusMap.setLight==='function')campusMap.setLight({anchor:'map',color:'#ffffff',intensity:1,position:[1.2,CAMPUS_LIGHT_AZIMUTH,38]});}catch(error){console.warn('Campus map lighting:',error.message);}
+  try{if(typeof campusMap.setLight==='function')campusMap.setLight({anchor:'map',color:'#ffffff',intensity:1,position:[1.2,CAMPUS_LIGHT_AZIMUTH,CAMPUS_LIGHT_POLAR]});}catch(error){console.warn('Campus map lighting:',error.message);}
 }
 function buildingHeight(feature){
   const props=feature?.properties||{};
@@ -138,9 +139,9 @@ function campusShadowFeature(feature){
   const height=buildingHeight(feature),shadowPolygons=[];
   for(const polygon of polygons){
     const footprint=polygon[0];if(!footprint?.length)continue;
-    const offsetMeters=Math.max(24,height*0.9),shadowAzimuth=(CAMPUS_LIGHT_AZIMUTH+180)%360,east=offsetMeters*Math.sin(shadowAzimuth*Math.PI/180),north=offsetMeters*Math.cos(shadowAzimuth*Math.PI/180),shifted=footprint.slice(0,-1).map(([lng,lat])=>[lng+east/(111320*Math.cos(lat*Math.PI/180)),lat+north/111320]);
+    const offsetMeters=Math.max(6,height/Math.tan((90-CAMPUS_LIGHT_POLAR)*Math.PI/180)),shadowAzimuth=(CAMPUS_LIGHT_AZIMUTH+180)%360,east=offsetMeters*Math.sin(shadowAzimuth*Math.PI/180),north=offsetMeters*Math.cos(shadowAzimuth*Math.PI/180),shifted=footprint.slice(0,-1).map(([lng,lat])=>[lng+east/(111320*Math.cos(lat*Math.PI/180)),lat+north/111320]);
     const hull=convexHull([...footprint.slice(0,-1),...shifted]);if(hull.length<3)continue;
-    shadowPolygons.push([[...hull,hull[0]]]);
+    shadowPolygons.push([[...hull,hull[0]],footprint.slice().reverse()]);
   }
   if(!shadowPolygons.length)return null;
   return {type:'Feature',id:feature.id,properties:{osm_id:feature.properties?.osm_id,render_height:height},geometry:{type:'MultiPolygon',coordinates:shadowPolygons}};
