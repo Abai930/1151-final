@@ -211,22 +211,22 @@ function addOutsideCampusBuildings(boundary,collection){
   campusMap.addSource('campus-outside-building-shadow-halos-source',{type:'geojson',data:campusShadowHalos(collection)});
   campusMap.addLayer({
     id:'campus-outside-building-ground-shadows',type:'fill',source:'campus-outside-building-shadows-source',minzoom:16,filter:outsideFilter,
-    paint:{'fill-color':'#4b5560','fill-opacity':0.11}
+    paint:{'fill-color':'#4b5560','fill-opacity':0.07}
   });
   campusMap.addLayer({
     id:'campus-outside-building-shadow-soft-edge',type:'line',source:'campus-outside-building-shadow-halos-source',minzoom:16,
     filter:outsideFilter,layout:{'line-cap':'round','line-join':'round'},
-    paint:{'line-color':'#58636e','line-width':['interpolate',['linear'],['zoom'],16,10,18,16],'line-blur':['interpolate',['linear'],['zoom'],16,7,18,11],'line-opacity':0.14}
-  });
-  campusMap.addLayer({
-    id:'campus-outside-building-soft-focus',type:'line',source:'campus-outside-building-models-source',minzoom:16,
-    filter:outsideFilter,layout:{'line-cap':'round','line-join':'round'},
-    paint:{'line-color':'#b9c4cf','line-width':['interpolate',['linear'],['zoom'],16,14,18,22],'line-blur':['interpolate',['linear'],['zoom'],16,10,18,16],'line-opacity':0.34}
+    paint:{'line-color':'#58636e','line-width':['interpolate',['linear'],['zoom'],16,10,18,16],'line-blur':['interpolate',['linear'],['zoom'],16,7,18,11],'line-opacity':0.1}
   });
   campusMap.addLayer({
     id:'campus-outside-building-models',type:'fill-extrusion',source:'campus-outside-building-models-source',minzoom:16,
     filter:outsideFilter,
-    paint:{'fill-extrusion-color':'#f1f4f6','fill-extrusion-base':['get','render_min_height'],'fill-extrusion-height':['get','render_height'],'fill-extrusion-opacity':0.22,'fill-extrusion-vertical-gradient':true}
+    paint:{'fill-extrusion-color':'#aeb8c1','fill-extrusion-base':['get','render_min_height'],'fill-extrusion-height':['get','render_height'],'fill-extrusion-opacity':0.18,'fill-extrusion-vertical-gradient':true}
+  });
+  campusMap.addLayer({
+    id:'campus-outside-building-soft-focus',type:'line',source:'campus-outside-building-models-source',minzoom:16,
+    filter:outsideFilter,layout:{'line-cap':'round','line-join':'round'},
+    paint:{'line-color':'#f4f6f7','line-width':['interpolate',['linear'],['zoom'],16,14,18,22],'line-blur':['interpolate',['linear'],['zoom'],16,10,18,16],'line-opacity':0.24}
   });
 }
 function syncSelectedBuildingHighlight(){
