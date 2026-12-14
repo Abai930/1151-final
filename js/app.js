@@ -7,7 +7,8 @@ const state={user:service.currentUser(),view:'map',adminTab:'reports',query:'',s
 let searchCompositionActive=false, searchCompositionPending=false;
 let campusMap=null, gpsMarker=null, geoLoadPromise=null, boundaryLoadPromise=null, boundaryOverlayFrame=0;
 const CAMPUS_CENTER=[121.19081,24.96839];
-const CAMPUS_BOUNDS=[[121.18356,24.96385],[121.19805,24.97294]];
+const CAMPUS_FRONT_GATE=[121.1980231,24.9683446];
+const CAMPUS_BOUNDS=[[121.18356,24.96385],[CAMPUS_FRONT_GATE[0]+0.0025,24.97294]];
 const CAMPUS_LIGHT_AZIMUTH=210;
 const PRIMARY_BUILDING_LABELS=new Set(['總圖書館','行政大樓','教學研究綜合大樓','大講堂','大禮堂','文學一館','文學二館','人文社會科學大樓','理學院教學館(普化實驗大樓)','科學二館(理學院大樓)','工程一館','工程五館','志希館','志道樓','鴻經館','依仁堂','松苑餐廳','客家學院','健雄館','管理學院二館','綜教館(語言中心)','第二行政中心','地球科學院','國鼎圖書資料館','遊藝館','松果館(育成中心)']);
 const BUILDING_FOCUS_ZOOM=18, BUILDING_FOCUS_EXIT_ZOOM=17.4;
@@ -60,7 +61,7 @@ function styleCampusBasemap(){
     else if(id==='landuse_school')campusMap.setPaintProperty(id,'fill-color','#ffffff');
     else if(id==='building'){
       campusMap.setPaintProperty(id,'fill-color','#e3e7eb');
-      campusMap.setPaintProperty(id,'fill-outline-color','#89929a');
+      campusMap.setPaintProperty(id,'fill-outline-color','#e3e7eb');
     }else if(id==='building-3d'){
       campusMap.setPaintProperty(id,'fill-extrusion-color','#f5f6f7');
       campusMap.setPaintProperty(id,'fill-extrusion-opacity',1);
@@ -213,7 +214,6 @@ function ensureCampusMap(){
         campusMap.addSource('campus-buildings',{type:'geojson',data:geo,promoteId:'osm_id'});
         campusMap.addLayer({id:'campus-building-models',type:'fill-extrusion',source:'campus-buildings',paint:{'fill-extrusion-color':'#f8f9fa','fill-extrusion-base':0,'fill-extrusion-height':['get','render_height'],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}});
         campusMap.addLayer({id:'campus-footprints',type:'fill',source:'campus-buildings',paint:{'fill-color':'#ffffff','fill-opacity':0.015}});
-        campusMap.addLayer({id:'campus-footprint-lines',type:'line',source:'campus-buildings',paint:{'line-color':'#75808a','line-width':['interpolate',['linear'],['zoom'],14,0.6,17,1.2,18,1.8],'line-opacity':0.32}});
         campusMap.addLayer({id:'campus-building-labels-secondary',type:'symbol',source:'campus-buildings',minzoom:18,filter:['==',['get','map_label_priority'],'standard'],layout:{'text-field':['get','name'],'text-font':['Noto Sans Regular'],'text-size':['interpolate',['linear'],['zoom'],18,10,19,12],'text-anchor':'center','text-allow-overlap':true,'text-ignore-placement':true},paint:{'text-color':'#34404b','text-halo-color':'#ffffff','text-halo-width':2.5,'text-halo-blur':0.4}});
         campusMap.addLayer({id:'campus-building-labels',type:'symbol',source:'campus-buildings',minzoom:16.35,filter:['==',['get','map_label_priority'],'primary'],layout:{'text-field':['get','name'],'text-font':['Noto Sans Regular'],'text-size':['interpolate',['linear'],['zoom'],16.35,11,18,14],'text-anchor':'center','text-allow-overlap':true,'text-ignore-placement':true},paint:{'text-color':'#27323d','text-halo-color':'#ffffff','text-halo-width':3,'text-halo-blur':0.45}});
         campusMap.addSource('selected-campus-building',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
