@@ -210,12 +210,12 @@ function addOutsideCampusBuildings(boundary,collection){
   campusMap.addLayer({
     id:'campus-outside-building-soft-focus',type:'line',source:'campus-outside-building-models-source',minzoom:16,
     filter:outsideFilter,layout:{'line-cap':'round','line-join':'round'},
-    paint:{'line-color':'#aeb9c4','line-width':['interpolate',['linear'],['zoom'],16,6,18,11],'line-blur':['interpolate',['linear'],['zoom'],16,4,18,8],'line-opacity':0.34}
+    paint:{'line-color':'#aeb9c4','line-width':['interpolate',['linear'],['zoom'],16,12,18,18],'line-blur':['interpolate',['linear'],['zoom'],16,8,18,12],'line-opacity':0.48}
   });
   campusMap.addLayer({
     id:'campus-outside-building-models',type:'fill-extrusion',source:'campus-outside-building-models-source',minzoom:16,
     filter:outsideFilter,
-    paint:{'fill-extrusion-color':'#e5e9ed','fill-extrusion-base':['get','render_min_height'],'fill-extrusion-height':['get','render_height'],'fill-extrusion-opacity':0.48,'fill-extrusion-vertical-gradient':true}
+    paint:{'fill-extrusion-color':'#edf1f4','fill-extrusion-base':['get','render_min_height'],'fill-extrusion-height':['get','render_height'],'fill-extrusion-opacity':0.32,'fill-extrusion-vertical-gradient':true}
   });
 }
 function syncSelectedBuildingHighlight(){
