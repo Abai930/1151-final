@@ -83,6 +83,17 @@ function buildingHeight(feature){
   if(type.includes('dormitory')||type.includes('residential'))return 22;
   return 14;
 }
+function shadowConvexHull(points){
+  const latitude=points.reduce((sum,point)=>sum+point[1]/points.length,0),longitudeScale=Math.cos(latitude*Math.PI/180);
+  const unique=new Map(points.map(([lng,lat])=>[`${lng},${lat}`,[lng*longitudeScale,lat]]));
+  const sorted=[...unique.values()].sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+  if(sorted.length<3)return [];
+  const cross=(origin,a,b)=>(a[0]-origin[0])*(b[1]-origin[1])-(a[1]-origin[1])*(b[0]-origin[0]);
+  const lower=[],upper=[];
+  for(const point of sorted){while(lower.length>1&&cross(lower.at(-2),lower.at(-1),point)<=0)lower.pop();lower.push(point);}
+  for(const point of [...sorted].reverse()){while(upper.length>1&&cross(upper.at(-2),upper.at(-1),point)<=0)upper.pop();upper.push(point);}
+  return [...lower.slice(0,-1),...upper.slice(0,-1)].map(([lng,lat])=>[lng/longitudeScale,lat]);
+}
 function metersFromOsmHeight(value){
   const text=String(value??'').trim().toLowerCase();
   const amount=Number.parseFloat(text);
@@ -154,7 +165,9 @@ function campusShadowFeature(feature){
   for(const polygon of polygons){
     const footprint=polygon[0];if(!footprint?.length)continue;
     const offsetMeters=Math.min(24,Math.max(4,height/Math.tan((90-CAMPUS_LIGHT_POLAR)*Math.PI/180))),shadowAzimuth=(CAMPUS_LIGHT_AZIMUTH+180)%360,east=offsetMeters*Math.sin(shadowAzimuth*Math.PI/180),north=offsetMeters*Math.cos(shadowAzimuth*Math.PI/180);
-    shadowPolygons.push(polygon.map(ring=>ring.map(([lng,lat])=>[lng+east/(111320*Math.cos(lat*Math.PI/180)),lat+north/111320])));
+    const shifted=footprint.slice(0,-1).map(([lng,lat])=>[lng+east/(111320*Math.cos(lat*Math.PI/180)),lat+north/111320]);
+    const outer=normalizeLinearRing(shadowConvexHull([...footprint.slice(0,-1),...shifted]),true),inner=normalizeLinearRing(footprint,false);
+    if(outer&&inner)shadowPolygons.push([outer,inner]);
   }
   if(!shadowPolygons.length)return null;
   return {type:'Feature',id:feature.id,properties:{osm_id:feature.properties?.osm_id,building:feature.properties?.building,render_height:height},geometry:{type:'MultiPolygon',coordinates:shadowPolygons}};
