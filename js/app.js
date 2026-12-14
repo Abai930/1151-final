@@ -11,7 +11,7 @@ const CAMPUS_FRONT_GATE=[121.1980231,24.9683446];
 const CAMPUS_BOUNDS=[[121.1828,24.9631],[CAMPUS_FRONT_GATE[0]+0.00323,24.9737]];
 const CAMPUS_LIGHT_AZIMUTH=135;
 const CAMPUS_LIGHT_POLAR=56;
-const CAMPUS_LIGHT_INTENSITY=0.78;
+const CAMPUS_LIGHT_INTENSITY=0.84;
 const PRIMARY_BUILDING_LABELS=new Set(['總圖書館','行政大樓','教學研究綜合大樓','大講堂','大禮堂','文學一館','文學二館','人文社會科學大樓','理學院教學館(普化實驗大樓)','科學二館(理學院大樓)','工程一館','工程五館','志希館','志道樓','鴻經館','依仁堂','松苑餐廳','客家學院','健雄館','管理學院二館','綜教館(語言中心)','第二行政中心','地球科學院','國鼎圖書資料館','遊藝館','松果館(育成中心)']);
 const BUILDING_FOCUS_ZOOM=18, BUILDING_FOCUS_EXIT_ZOOM=17.4;
 const campusOverviewZoom=()=>window.innerWidth<700?16.35:17;
@@ -153,7 +153,7 @@ function campusShadowFeature(feature){
   const height=buildingHeight(feature),shadowPolygons=[];
   for(const polygon of polygons){
     const footprint=polygon[0];if(!footprint?.length)continue;
-    const offsetMeters=Math.min(12,Math.max(3,height/Math.tan((90-CAMPUS_LIGHT_POLAR)*Math.PI/180))),shadowAzimuth=(CAMPUS_LIGHT_AZIMUTH+180)%360,east=offsetMeters*Math.sin(shadowAzimuth*Math.PI/180),north=offsetMeters*Math.cos(shadowAzimuth*Math.PI/180);
+    const offsetMeters=Math.min(24,Math.max(4,height/Math.tan((90-CAMPUS_LIGHT_POLAR)*Math.PI/180))),shadowAzimuth=(CAMPUS_LIGHT_AZIMUTH+180)%360,east=offsetMeters*Math.sin(shadowAzimuth*Math.PI/180),north=offsetMeters*Math.cos(shadowAzimuth*Math.PI/180);
     shadowPolygons.push(polygon.map(ring=>ring.map(([lng,lat])=>[lng+east/(111320*Math.cos(lat*Math.PI/180)),lat+north/111320])));
   }
   if(!shadowPolygons.length)return null;
@@ -210,12 +210,12 @@ function addOutsideCampusBuildings(boundary,collection){
   campusMap.addSource('campus-outside-building-shadow-halos-source',{type:'geojson',data:campusShadowHalos(collection)});
   campusMap.addLayer({
     id:'campus-outside-building-ground-shadows',type:'fill',source:'campus-outside-building-shadows-source',minzoom:16,filter:outsideFilter,
-    paint:{'fill-color':'#8b959d','fill-opacity':0.07}
+    paint:{'fill-color':'#8b959d','fill-opacity':0.1}
   });
   campusMap.addLayer({
     id:'campus-outside-building-shadow-soft-edge',type:'line',source:'campus-outside-building-shadow-halos-source',minzoom:16,
     filter:outsideFilter,layout:{'line-cap':'round','line-join':'round'},
-    paint:{'line-color':'#9ba4ab','line-width':['interpolate',['linear'],['zoom'],16,8,18,13],'line-blur':['interpolate',['linear'],['zoom'],16,6,18,9],'line-opacity':0.08}
+    paint:{'line-color':'#9ba4ab','line-width':['interpolate',['linear'],['zoom'],16,8,18,13],'line-blur':['interpolate',['linear'],['zoom'],16,6,18,9],'line-opacity':0.12}
   });
   campusMap.addLayer({
     id:'campus-outside-building-soft-focus',type:'line',source:'campus-outside-building-models-source',minzoom:16,
@@ -256,8 +256,8 @@ function ensureCampusMap(){
         styleCampusBasemap();
         campusMap.addSource('campus-building-shadows',{type:'geojson',data:campusShadows(modelGeo)});
         campusMap.addSource('campus-building-shadow-halos',{type:'geojson',data:campusShadowHalos(modelGeo)});
-        campusMap.addLayer({id:'campus-shadow-soft-edge',type:'line',source:'campus-building-shadow-halos',paint:{'line-color':'#9ba4ab','line-width':['interpolate',['linear'],['zoom'],15,11,18,22],'line-blur':['interpolate',['linear'],['zoom'],15,7,18,13],'line-opacity':0.1}});
-        campusMap.addLayer({id:'campus-ground-shadows',type:'fill',source:'campus-building-shadows',paint:{'fill-color':'#8b959d','fill-opacity':['interpolate',['linear'],['get','render_height'],0,0.12,40,0.17,90,0.22]}});
+        campusMap.addLayer({id:'campus-shadow-soft-edge',type:'line',source:'campus-building-shadow-halos',paint:{'line-color':'#9ba4ab','line-width':['interpolate',['linear'],['zoom'],15,11,18,22],'line-blur':['interpolate',['linear'],['zoom'],15,7,18,13],'line-opacity':0.15}});
+        campusMap.addLayer({id:'campus-ground-shadows',type:'fill',source:'campus-building-shadows',paint:{'fill-color':'#8b959d','fill-opacity':['interpolate',['linear'],['get','render_height'],0,0.18,40,0.24,90,0.3]}});
         if(boundary){
           campusMap.addSource('campus-outside-mask',{type:'geojson',data:outsideCampusMask(boundary)});
           campusMap.addLayer({id:'campus-outside-mask',type:'fill',source:'campus-outside-mask',paint:{'fill-color':'#ffffff','fill-opacity':0.94,'fill-antialias':false}});
