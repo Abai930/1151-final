@@ -97,12 +97,9 @@ function campusShadowFeature(feature){
   const height=buildingHeight(feature),shadowPolygons=[];
   for(const polygon of polygons){
     const footprint=polygon[0];if(!footprint?.length)continue;
-    const offsetMeters=Math.max(12,height*0.9),shadowAzimuth=(CAMPUS_LIGHT_AZIMUTH+180)%360,east=offsetMeters*Math.sin(shadowAzimuth*Math.PI/180),north=offsetMeters*Math.cos(shadowAzimuth*Math.PI/180),shifted=footprint.slice(0,-1).map(([lng,lat])=>[lng+east/(111320*Math.cos(lat*Math.PI/180)),lat+north/111320]);
+    const offsetMeters=Math.max(24,height*0.9),shadowAzimuth=(CAMPUS_LIGHT_AZIMUTH+180)%360,east=offsetMeters*Math.sin(shadowAzimuth*Math.PI/180),north=offsetMeters*Math.cos(shadowAzimuth*Math.PI/180),shifted=footprint.slice(0,-1).map(([lng,lat])=>[lng+east/(111320*Math.cos(lat*Math.PI/180)),lat+north/111320]);
     const hull=convexHull([...footprint.slice(0,-1),...shifted]);if(hull.length<3)continue;
-    const outer=[...hull,hull[0]],inner=[...footprint];
-    const area=ring=>ring.slice(0,-1).reduce((sum,[x,y],index)=>{const [nextX,nextY]=ring[index+1];return sum+x*nextY-nextX*y;},0);
-    if((area(inner)>0)===(area(outer)>0))inner.reverse();
-    shadowPolygons.push([outer,inner]);
+    shadowPolygons.push([[...hull,hull[0]]]);
   }
   if(!shadowPolygons.length)return null;
   return {type:'Feature',id:feature.id,properties:{osm_id:feature.properties?.osm_id,render_height:height},geometry:{type:'MultiPolygon',coordinates:shadowPolygons}};
@@ -163,7 +160,7 @@ function ensureCampusMap(){
         }
         campusMap.addSource('campus-building-shadows',{type:'geojson',data:campusShadows(geo)});
         campusMap.addSource('campus-building-shadow-halos',{type:'geojson',data:campusShadowHalos(geo)});
-        campusMap.addLayer({id:'campus-shadow-soft-edge',type:'line',source:'campus-building-shadow-halos',paint:{'line-color':'#27313d','line-width':['interpolate',['linear'],['zoom'],15,6,18,10],'line-blur':['interpolate',['linear'],['zoom'],15,4,18,6],'line-opacity':0.22}});
+        campusMap.addLayer({id:'campus-shadow-soft-edge',type:'line',source:'campus-building-shadow-halos',paint:{'line-color':'#27313d','line-width':['interpolate',['linear'],['zoom'],15,11,18,22],'line-blur':['interpolate',['linear'],['zoom'],15,7,18,13],'line-opacity':0.32}});
         campusMap.addLayer({id:'campus-ground-shadows',type:'fill',source:'campus-building-shadows',paint:{'fill-color':'#28313b','fill-opacity':['interpolate',['linear'],['get','render_height'],0,0.34,40,0.42,90,0.48]}});
         campusMap.addSource('campus-buildings',{type:'geojson',data:geo,promoteId:'osm_id'});
         campusMap.addLayer({id:'campus-footprints',type:'fill',source:'campus-buildings',paint:{'fill-color':'#ffffff','fill-opacity':1}});
