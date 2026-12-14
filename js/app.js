@@ -11,6 +11,7 @@ const CAMPUS_FRONT_GATE=[121.1980231,24.9683446];
 const CAMPUS_BOUNDS=[[121.1828,24.9631],[CAMPUS_FRONT_GATE[0]+0.00323,24.9737]];
 const CAMPUS_LIGHT_AZIMUTH=135;
 const CAMPUS_LIGHT_POLAR=56;
+const CAMPUS_LIGHT_INTENSITY=0.62;
 const PRIMARY_BUILDING_LABELS=new Set(['總圖書館','行政大樓','教學研究綜合大樓','大講堂','大禮堂','文學一館','文學二館','人文社會科學大樓','理學院教學館(普化實驗大樓)','科學二館(理學院大樓)','工程一館','工程五館','志希館','志道樓','鴻經館','依仁堂','松苑餐廳','客家學院','健雄館','管理學院二館','綜教館(語言中心)','第二行政中心','地球科學院','國鼎圖書資料館','遊藝館','松果館(育成中心)']);
 const BUILDING_FOCUS_ZOOM=18, BUILDING_FOCUS_EXIT_ZOOM=17.4;
 const campusOverviewZoom=()=>window.innerWidth<700?16.35:17;
@@ -70,7 +71,7 @@ function styleCampusBasemap(){
       campusMap.setPaintProperty(id,'text-halo-width',2);
     }
   }
-  try{if(typeof campusMap.setLight==='function')campusMap.setLight({anchor:'map',color:'#ffffff',intensity:1,position:[1.2,CAMPUS_LIGHT_AZIMUTH,CAMPUS_LIGHT_POLAR]});}catch(error){console.warn('Campus map lighting:',error.message);}
+  try{if(typeof campusMap.setLight==='function')campusMap.setLight({anchor:'map',color:'#ffffff',intensity:CAMPUS_LIGHT_INTENSITY,position:[1.2,CAMPUS_LIGHT_AZIMUTH,CAMPUS_LIGHT_POLAR]});}catch(error){console.warn('Campus map lighting:',error.message);}
 }
 function buildingHeight(feature){
   const props=feature?.properties||{};
@@ -193,9 +194,16 @@ function campusBoundaryGeometry(boundary){
   });
   return polygons.length?{type:'MultiPolygon',coordinates:polygons}:null;
 }
+function removeCampusModelDuplicates(collection){
+  const campusSourceIds=new Set((state.modelFeatures||[]).flatMap(feature=>feature.properties?.source_ids||[]).map(String));
+  if(!campusSourceIds.size)return collection;
+  return {...collection,features:(collection.features||[]).filter(feature=>!campusSourceIds.has(String(feature.id??feature.properties?.osm_id??'')))};
+}
 function addOutsideCampusBuildings(boundary,collection){
   const campusGeometry=campusBoundaryGeometry(boundary);
   if(!campusGeometry||!collection?.features?.length)return;
+  collection=removeCampusModelDuplicates(collection);
+  if(!collection.features.length)return;
   campusMap.addSource('campus-outside-building-models-source',{type:'geojson',data:collection});
   const outsideFilter=['all',['has','building'],['!', ['within',campusGeometry]]];
   campusMap.addSource('campus-outside-building-shadows-source',{type:'geojson',data:campusShadows(collection)});
