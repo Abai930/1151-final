@@ -39,7 +39,7 @@ function render(){
 function featureById(id){return state.geoFeatures.find(f=>String(f.properties?.osm_id||f.id)===String(id))||null;}
 function linkedBuilding(featureId){return buildings().find(b=>b.geoJsonFeatureId===featureId)||null;}
 function selectedFeature(){return state.selectedFeatureId?featureById(state.selectedFeatureId):null;}
-function styleCampusBasemap(){
+function styleCampusBasemap(campusBoundary=null){
   for(const layer of campusMap.getStyle()?.layers||[]){
     const id=layer.id;
     if(id==='background')campusMap.setPaintProperty(id,'background-color','#ffffff');
@@ -57,6 +57,11 @@ function styleCampusBasemap(){
       campusMap.setPaintProperty(id,'fill-extrusion-color','#f5f6f7');
       campusMap.setPaintProperty(id,'fill-extrusion-opacity',1);
       campusMap.setPaintProperty(id,'fill-extrusion-vertical-gradient',true);
+      const campusGeometry=campusBoundary?.features?.find(feature=>feature.geometry)?.geometry;
+      if(campusGeometry){
+        const outsideCampusFilter=['!', ['within',campusGeometry]];
+        campusMap.setFilter(id,layer.filter?['all',layer.filter,outsideCampusFilter]:outsideCampusFilter);
+      }
     }else if(layer.type==='symbol'&&/^poi_/.test(id)){
       campusMap.setLayoutProperty(id,'text-field','');
     }else if(layer.type==='line'&&/^(road_|bridge_|tunnel_)/.test(id)){
@@ -149,11 +154,11 @@ function ensureCampusMap(){
     });
     campusMap.on('load',async()=>{
       try{
-        styleCampusBasemap();
         if(!geoLoadPromise)geoLoadPromise=fetch('data/campus-buildings.geojson').then(r=>{if(!r.ok)throw Error('校園 GeoJSON 載入失敗');return r.json();}).then(enrichCampusBuildings);
         if(!boundaryLoadPromise)boundaryLoadPromise=fetch('data/campus-boundary.geojson').then(r=>{if(!r.ok)throw Error('校園邊界 GeoJSON 載入失敗');return r.json();}).catch(error=>{console.warn(error.message);return null;});
         const [geo,boundary]=await Promise.all([geoLoadPromise,boundaryLoadPromise]);state.geoFeatures=geo.features||[];
         if(!campusMap||!campusMap.isStyleLoaded())return;
+        styleCampusBasemap(boundary);
         if(boundary){
           campusMap.addSource('campus-outside-mask',{type:'geojson',data:outsideCampusMask(boundary)});
           campusMap.addLayer({id:'campus-outside-mask',type:'fill',source:'campus-outside-mask',paint:{'fill-color':'#ffffff','fill-opacity':0.94,'fill-antialias':false}});
