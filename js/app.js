@@ -171,6 +171,25 @@ function outsideCampusMask(boundary){
   const campusOuters=campusPolygons.map(rings=>rings[0]?.slice().reverse()).filter(ring=>Array.isArray(ring)&&ring.length>3);
   return {type:'Feature',properties:{name:'Outside National Central University'},geometry:{type:'Polygon',coordinates:[outer,...campusOuters]}};
 }
+function campusBoundaryGeometry(boundary){
+  const polygons=(boundary?.features||[]).flatMap(feature=>{
+    const geometry=feature.geometry;
+    if(geometry?.type==='Polygon')return [geometry.coordinates];
+    if(geometry?.type==='MultiPolygon')return geometry.coordinates;
+    return [];
+  });
+  return polygons.length?{type:'MultiPolygon',coordinates:polygons}:null;
+}
+function addOutsideCampusBuildings(boundary){
+  const sourceLayer=campusMap.getStyle()?.layers?.find(layer=>layer.id==='building-3d');
+  const campusGeometry=campusBoundaryGeometry(boundary);
+  if(!sourceLayer||!campusGeometry)return;
+  campusMap.addLayer({
+    id:'campus-outside-building-models',type:'fill-extrusion',source:sourceLayer.source,'source-layer':sourceLayer['source-layer'],minzoom:sourceLayer.minzoom||16,
+    filter:['all',sourceLayer.filter||['has','building'],['!', ['within',campusGeometry]]],
+    paint:{'fill-extrusion-color':'#dfe5eb','fill-extrusion-base':0,'fill-extrusion-height':['max',['min',['coalesce',['to-number',['get','render_height']],6],8],4],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}
+  });
+}
 function syncSelectedBuildingHighlight(){
   const source=campusMap?.getSource('selected-campus-building');if(!source)return;
   const feature=selectedModelFeature();source.setData({type:'FeatureCollection',features:feature?[feature]:[]});
@@ -199,6 +218,7 @@ function ensureCampusMap(){
         if(boundary){
           campusMap.addSource('campus-outside-mask',{type:'geojson',data:outsideCampusMask(boundary)});
           campusMap.addLayer({id:'campus-outside-mask',type:'fill',source:'campus-outside-mask',paint:{'fill-color':'#ffffff','fill-opacity':0.94,'fill-antialias':false}});
+          addOutsideCampusBuildings(boundary);
         }
         campusMap.addSource('campus-building-shadows',{type:'geojson',data:campusShadows(modelGeo)});
         campusMap.addSource('campus-building-shadow-halos',{type:'geojson',data:campusShadowHalos(modelGeo)});
