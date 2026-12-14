@@ -86,8 +86,48 @@ function buildingHeight(feature){
   if(type.includes('dormitory')||type.includes('residential'))return 22;
   return 14;
 }
+function signedRingArea(ring){
+  // Normalize OSM rings before MapLibre triangulates their 3D faces.
+  let area=0;
+  for(let i=0;i<ring.length-1;i++)area+=ring[i][0]*ring[i+1][1]-ring[i+1][0]*ring[i][1];
+  return area/2;
+}
+function normalizeLinearRing(ring,counterClockwise){
+  if(!Array.isArray(ring)||ring.length<4)return null;
+  const points=[];
+  for(const point of ring){
+    if(!Array.isArray(point)||point.length<2||!Number.isFinite(point[0])||!Number.isFinite(point[1]))return null;
+    const previous=points.at(-1);
+    if(!previous||previous[0]!==point[0]||previous[1]!==point[1])points.push(point);
+  }
+  if(points.length>1&&points[0][0]===points.at(-1)[0]&&points[0][1]===points.at(-1)[1])points.pop();
+  if(points.length<3)return null;
+  points.push(points[0]);
+  const area=signedRingArea(points);
+  if(Math.abs(area)<1e-12)return null;
+  if((area>0)!==counterClockwise)points.reverse();
+  return points;
+}
+function normalizeBuildingGeometry(geometry){
+  const normalizePolygon=polygon=>{
+    if(!Array.isArray(polygon)||!polygon.length)return null;
+    const outer=normalizeLinearRing(polygon[0],true);
+    if(!outer)return null;
+    const holes=polygon.slice(1).map(ring=>normalizeLinearRing(ring,false)).filter(Boolean);
+    return [outer,...holes];
+  };
+  if(geometry?.type==='Polygon'){
+    const polygon=normalizePolygon(geometry.coordinates);
+    return polygon?{...geometry,coordinates:polygon}:geometry;
+  }
+  if(geometry?.type==='MultiPolygon'){
+    const polygons=geometry.coordinates.map(normalizePolygon).filter(Boolean);
+    return polygons.length?{...geometry,coordinates:polygons}:geometry;
+  }
+  return geometry;
+}
 function enrichCampusBuildings(collection){
-  return {...collection,features:(collection.features||[]).map(feature=>{const name=String(feature.properties?.name||'');return {...feature,properties:{...feature.properties,render_height:buildingHeight(feature),map_label_priority:PRIMARY_BUILDING_LABELS.has(name)?'primary':name?'standard':'none'}};})};
+  return {...collection,features:(collection.features||[]).map(feature=>{const name=String(feature.properties?.name||'');return {...feature,geometry:normalizeBuildingGeometry(feature.geometry),properties:{...feature.properties,render_height:buildingHeight(feature),map_label_priority:PRIMARY_BUILDING_LABELS.has(name)?'primary':name?'standard':'none'}};})};
 }
 function convexHull(points){
   const sorted=[...points].sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
