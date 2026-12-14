@@ -8,6 +8,8 @@ let searchCompositionActive=false, searchCompositionPending=false;
 let campusMap=null, gpsMarker=null, geoLoadPromise=null, boundaryLoadPromise=null, boundaryOverlayFrame=0;
 const CAMPUS_CENTER=[121.19081,24.96839];
 const CAMPUS_BOUNDS=[[121.18356,24.96385],[121.19805,24.97294]];
+const CAMPUS_LIGHT_AZIMUTH=210;
+const PRIMARY_BUILDING_LABELS=new Set(['總圖書館','行政大樓','教學研究綜合大樓','大講堂','大禮堂','文學一館','文學二館','人文社會科學大樓','理學院教學館(普化實驗大樓)','科學二館(理學院大樓)','工程一館','工程五館','志希館','志道樓','鴻經館','依仁堂','松苑餐廳','客家學院','健雄館','管理學院二館','綜教館(語言中心)','第二行政中心','地球科學院','國鼎圖書資料館','遊藝館','松果館(育成中心)']);
 const BUILDING_FOCUS_ZOOM=18, BUILDING_FOCUS_EXIT_ZOOM=17.4;
 const campusOverviewZoom=()=>window.innerWidth<700?16.35:17;
 const campusMinimumZoom=()=>window.innerWidth<700?16.05:16.15;
@@ -42,7 +44,7 @@ function ensureCampusBoundaryOverlay(){
   const stage=root.querySelector('.map-stage');if(!stage||stage.querySelector('.campus-boundary-overlay'))return;
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
   svg.setAttribute('class','campus-boundary-overlay');svg.setAttribute('aria-hidden','true');
-  svg.innerHTML='<defs><filter id="campus-boundary-white-blur" x="-55%" y="-55%" width="210%" height="210%"><feGaussianBlur stdDeviation="40"/></filter><filter id="campus-boundary-neutral-blur" x="-55%" y="-55%" width="210%" height="210%"><feGaussianBlur stdDeviation="46"/></filter></defs><path data-campus-boundary-path class="campus-boundary-feather" filter="url(#campus-boundary-white-blur)"/><path data-campus-boundary-path class="campus-boundary-neutral-haze" filter="url(#campus-boundary-neutral-blur)"/>';
+  svg.innerHTML='<defs><filter id="campus-boundary-wide-blur" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="24"/></filter><filter id="campus-boundary-soft-blur" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="13"/></filter></defs><path data-campus-boundary-path class="campus-boundary-halo" filter="url(#campus-boundary-wide-blur)"/><path data-campus-boundary-path class="campus-boundary-feather" filter="url(#campus-boundary-soft-blur)"/><path data-campus-boundary-path class="campus-boundary-neutral-haze" filter="url(#campus-boundary-soft-blur)"/>';
   stage.insertBefore(svg,stage.querySelector('.map-topline'));
 }
 function styleCampusBasemap(){
@@ -73,7 +75,7 @@ function styleCampusBasemap(){
       campusMap.setPaintProperty(id,'text-halo-width',2);
     }
   }
-  try{if(typeof campusMap.setLight==='function')campusMap.setLight({anchor:'viewport',color:'#ffffff',intensity:1,position:[1.2,210,38]});}catch(error){console.warn('Campus map lighting:',error.message);}
+  try{if(typeof campusMap.setLight==='function')campusMap.setLight({anchor:'map',color:'#ffffff',intensity:1.2,position:[1.2,CAMPUS_LIGHT_AZIMUTH,38]});}catch(error){console.warn('Campus map lighting:',error.message);}
 }
 function buildingHeight(feature){
   const props=feature?.properties||{};
@@ -86,7 +88,7 @@ function buildingHeight(feature){
   return 14;
 }
 function enrichCampusBuildings(collection){
-  return {...collection,features:(collection.features||[]).map(feature=>({...feature,properties:{...feature.properties,render_height:buildingHeight(feature)}}))};
+  return {...collection,features:(collection.features||[]).map(feature=>{const name=String(feature.properties?.name||'');return {...feature,properties:{...feature.properties,render_height:buildingHeight(feature),map_label_priority:PRIMARY_BUILDING_LABELS.has(name)?'primary':name?'standard':'none'}};})};
 }
 function convexHull(points){
   const sorted=[...points].sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
@@ -98,18 +100,17 @@ function convexHull(points){
 }
 function campusShadowFeature(feature){
   const geometry=feature.geometry,polygons=geometry?.type==='Polygon'?[geometry.coordinates]:geometry?.type==='MultiPolygon'?geometry.coordinates:[];
-  const height=buildingHeight(feature),rings=[];
+  const height=buildingHeight(feature),shadowPolygons=[];
   for(const polygon of polygons){
     const footprint=polygon[0];if(!footprint?.length)continue;
-    const shifted=footprint.slice(0,-1).map(([lng,lat])=>[lng+height*0.72/(111320*Math.cos(lat*Math.PI/180)),lat-height*0.48/111320]);
+    const offsetMeters=Math.max(24,height*0.9),shadowAzimuth=(CAMPUS_LIGHT_AZIMUTH+180)%360,east=offsetMeters*Math.sin(shadowAzimuth*Math.PI/180),north=offsetMeters*Math.cos(shadowAzimuth*Math.PI/180),shifted=footprint.slice(0,-1).map(([lng,lat])=>[lng+east/(111320*Math.cos(lat*Math.PI/180)),lat+north/111320]);
     const hull=convexHull([...footprint.slice(0,-1),...shifted]);if(hull.length<3)continue;
-    const outer=[...hull,hull[0]],inner=[...footprint];
-    const area=ring=>ring.slice(0,-1).reduce((sum,[x,y],index)=>{const [nextX,nextY]=ring[index+1];return sum+x*nextY-nextX*y;},0);
-    if((area(inner)>0)===(area(outer)>0))inner.reverse();
-    rings.push([outer,inner]);
+    // Draw the cast silhouette as a simple filled polygon. The white building extrusion
+    // is layered above it, leaving only the ground shadow visible around each footprint.
+    shadowPolygons.push([[...hull,hull[0]]]);
   }
-  if(!rings.length)return null;
-  return {type:'Feature',id:feature.id,properties:{osm_id:feature.properties?.osm_id,render_height:height},geometry:{type:'MultiPolygon',coordinates:rings}};
+  if(!shadowPolygons.length)return null;
+  return {type:'Feature',id:feature.id,properties:{osm_id:feature.properties?.osm_id,render_height:height},geometry:{type:'MultiPolygon',coordinates:shadowPolygons}};
 }
 function campusShadows(collection){return {type:'FeatureCollection',features:(collection.features||[]).map(campusShadowFeature).filter(Boolean)};}
 function campusShadowHalos(collection){
@@ -206,18 +207,19 @@ function ensureCampusMap(){
           campusMap.addLayer({id:'campus-outside-mask',type:'fill',source:'campus-outside-mask',paint:{'fill-color':'#ffffff','fill-opacity':0.94,'fill-antialias':false}});
           state.campusBoundary=boundary;
         }
-        campusMap.addSource('campus-building-shadow-halos',{type:'geojson',data:campusShadowHalos(geo)});
         campusMap.addSource('campus-building-shadows',{type:'geojson',data:campusShadows(geo)});
-        campusMap.addLayer({id:'campus-shadow-soft-edge',type:'line',source:'campus-building-shadow-halos',paint:{'line-color':'#39424d','line-width':['interpolate',['linear'],['zoom'],15,7,18,17],'line-blur':['interpolate',['linear'],['zoom'],15,4,18,9],'line-opacity':0.4}});
-        campusMap.addLayer({id:'campus-ground-shadows',type:'fill',source:'campus-building-shadows',paint:{'fill-color':'#343b45','fill-opacity':['interpolate',['linear'],['get','render_height'],0,0.48,40,0.62,90,0.68]}});
+        campusMap.addLayer({id:'campus-shadow-soft-edge',type:'line',source:'campus-building-shadows',paint:{'line-color':'#27313d','line-width':['interpolate',['linear'],['zoom'],15,11,18,22],'line-blur':['interpolate',['linear'],['zoom'],15,7,18,13],'line-opacity':0.32}});
+        campusMap.addLayer({id:'campus-ground-shadows',type:'fill',source:'campus-building-shadows',paint:{'fill-color':'#28313b','fill-opacity':['interpolate',['linear'],['get','render_height'],0,0.34,40,0.42,90,0.48]}});
         campusMap.addSource('campus-buildings',{type:'geojson',data:geo,promoteId:'osm_id'});
+        campusMap.addLayer({id:'campus-building-models',type:'fill-extrusion',source:'campus-buildings',paint:{'fill-extrusion-color':'#f8f9fa','fill-extrusion-base':0,'fill-extrusion-height':['get','render_height'],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true,'fill-extrusion-ambient-occlusion-intensity':0.4,'fill-extrusion-ambient-occlusion-radius':3}});
         campusMap.addLayer({id:'campus-footprints',type:'fill',source:'campus-buildings',paint:{'fill-color':'#ffffff','fill-opacity':0.015}});
         campusMap.addLayer({id:'campus-footprint-lines',type:'line',source:'campus-buildings',paint:{'line-color':'#75808a','line-width':['interpolate',['linear'],['zoom'],14,0.6,17,1.2,18,1.8],'line-opacity':0.32}});
-        campusMap.addLayer({id:'campus-building-labels',type:'symbol',source:'campus-buildings',minzoom:15.6,layout:{'text-field':['coalesce',['get','name'],''],'text-font':['Noto Sans Regular'],'text-size':['interpolate',['linear'],['zoom'],15.6,10,18,13],'text-anchor':'top','text-offset':[0,0.8],'text-allow-overlap':false,'text-ignore-placement':false},paint:{'text-color':'#302636','text-halo-color':'#fffdf7','text-halo-width':2}});
+        campusMap.addLayer({id:'campus-building-labels-secondary',type:'symbol',source:'campus-buildings',minzoom:18,filter:['==',['get','map_label_priority'],'standard'],layout:{'text-field':['get','name'],'text-font':['Noto Sans Regular'],'text-size':['interpolate',['linear'],['zoom'],18,10,19,12],'text-anchor':'center','text-allow-overlap':true,'text-ignore-placement':true},paint:{'text-color':'#34404b','text-halo-color':'#ffffff','text-halo-width':2.5,'text-halo-blur':0.4}});
+        campusMap.addLayer({id:'campus-building-labels',type:'symbol',source:'campus-buildings',minzoom:16.35,filter:['==',['get','map_label_priority'],'primary'],layout:{'text-field':['get','name'],'text-font':['Noto Sans Regular'],'text-size':['interpolate',['linear'],['zoom'],16.35,11,18,14],'text-anchor':'center','text-allow-overlap':true,'text-ignore-placement':true},paint:{'text-color':'#27323d','text-halo-color':'#ffffff','text-halo-width':3,'text-halo-blur':0.45}});
         campusMap.addSource('selected-campus-building',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
         campusMap.addSource('selected-campus-building-halo',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
-        campusMap.addLayer({id:'selected-campus-building-glow',type:'fill-extrusion',source:'selected-campus-building-halo',paint:{'fill-extrusion-color':'#ff6a2e','fill-extrusion-base':0.6,'fill-extrusion-height':['+', ['coalesce',['get','render_height'],14],0.8],'fill-extrusion-opacity':0.46,'fill-extrusion-vertical-gradient':true}},'campus-building-labels');
-        campusMap.addLayer({id:'selected-campus-building-fill',type:'fill-extrusion',source:'selected-campus-building',paint:{'fill-extrusion-color':'#fffaf6','fill-extrusion-height':['+', ['coalesce',['get','render_height'],14],0.3],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}},'campus-building-labels');
+        campusMap.addLayer({id:'selected-campus-building-glow',type:'fill-extrusion',source:'selected-campus-building-halo',paint:{'fill-extrusion-color':'#ff6a2e','fill-extrusion-base':0.6,'fill-extrusion-height':['+', ['coalesce',['get','render_height'],14],0.8],'fill-extrusion-opacity':0.46,'fill-extrusion-vertical-gradient':true}},'campus-building-labels-secondary');
+        campusMap.addLayer({id:'selected-campus-building-fill',type:'fill-extrusion',source:'selected-campus-building',paint:{'fill-extrusion-color':'#fffaf6','fill-extrusion-height':['+', ['coalesce',['get','render_height'],14],0.3],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}},'campus-building-labels-secondary');
         campusMap.on('mouseenter','campus-footprints',()=>campusMap.getCanvas().style.cursor='pointer');
         campusMap.on('mouseleave','campus-footprints',()=>campusMap.getCanvas().style.cursor='');
         campusMap.on('click','campus-footprints',event=>{const id=event.features?.[0]?.properties?.osm_id;if(!id)return;chooseFeature(id);render();});
