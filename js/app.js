@@ -8,7 +8,7 @@ let searchCompositionActive=false, searchCompositionPending=false;
 let campusMap=null, gpsMarker=null, geoLoadPromise=null, modelGeoLoadPromise=null, boundaryLoadPromise=null, outsideGeoLoadPromise=null;
 const CAMPUS_CENTER=[121.19081,24.96839];
 const CAMPUS_FRONT_GATE=[121.1980231,24.9683446];
-const CAMPUS_BOUNDS=[[121.18356,24.96385],[CAMPUS_FRONT_GATE[0]+0.0025,24.97294]];
+const CAMPUS_BOUNDS=[[121.1828,24.9631],[CAMPUS_FRONT_GATE[0]+0.00323,24.9737]];
 const CAMPUS_LIGHT_AZIMUTH=202;
 const CAMPUS_LIGHT_POLAR=38;
 const PRIMARY_BUILDING_LABELS=new Set(['總圖書館','行政大樓','教學研究綜合大樓','大講堂','大禮堂','文學一館','文學二館','人文社會科學大樓','理學院教學館(普化實驗大樓)','科學二館(理學院大樓)','工程一館','工程五館','志希館','志道樓','鴻經館','依仁堂','松苑餐廳','客家學院','健雄館','管理學院二館','綜教館(語言中心)','第二行政中心','地球科學院','國鼎圖書資料館','遊藝館','松果館(育成中心)']);
@@ -70,7 +70,7 @@ function styleCampusBasemap(){
       campusMap.setPaintProperty(id,'text-halo-width',2);
     }
   }
-  try{if(typeof campusMap.setLight==='function')campusMap.setLight({anchor:'viewport',color:'#ffffff',intensity:1,position:[1.2,180,CAMPUS_LIGHT_POLAR]});}catch(error){console.warn('Campus map lighting:',error.message);}
+  try{if(typeof campusMap.setLight==='function')campusMap.setLight({anchor:'map',color:'#ffffff',intensity:1,position:[1.2,CAMPUS_LIGHT_AZIMUTH,CAMPUS_LIGHT_POLAR]});}catch(error){console.warn('Campus map lighting:',error.message);}
 }
 function buildingHeight(feature){
   const props=feature?.properties||{};
@@ -165,7 +165,7 @@ function campusShadowFeature(feature){
     shadowPolygons.push([[...hull,hull[0]],footprint.slice().reverse()]);
   }
   if(!shadowPolygons.length)return null;
-  return {type:'Feature',id:feature.id,properties:{osm_id:feature.properties?.osm_id,render_height:height},geometry:{type:'MultiPolygon',coordinates:shadowPolygons}};
+  return {type:'Feature',id:feature.id,properties:{osm_id:feature.properties?.osm_id,building:feature.properties?.building,render_height:height},geometry:{type:'MultiPolygon',coordinates:shadowPolygons}};
 }
 function campusShadows(collection){return {type:'FeatureCollection',features:(collection.features||[]).map(campusShadowFeature).filter(Boolean)};}
 function campusShadowHalos(collection){
@@ -207,15 +207,26 @@ function addOutsideCampusBuildings(boundary,collection){
   if(!campusGeometry||!collection?.features?.length)return;
   campusMap.addSource('campus-outside-building-models-source',{type:'geojson',data:collection});
   const outsideFilter=['all',['has','building'],['!', ['within',campusGeometry]]];
+  campusMap.addSource('campus-outside-building-shadows-source',{type:'geojson',data:campusShadows(collection)});
+  campusMap.addSource('campus-outside-building-shadow-halos-source',{type:'geojson',data:campusShadowHalos(collection)});
+  campusMap.addLayer({
+    id:'campus-outside-building-ground-shadows',type:'fill',source:'campus-outside-building-shadows-source',minzoom:16,filter:outsideFilter,
+    paint:{'fill-color':'#4b5560','fill-opacity':0.11}
+  });
+  campusMap.addLayer({
+    id:'campus-outside-building-shadow-soft-edge',type:'line',source:'campus-outside-building-shadow-halos-source',minzoom:16,
+    filter:outsideFilter,layout:{'line-cap':'round','line-join':'round'},
+    paint:{'line-color':'#58636e','line-width':['interpolate',['linear'],['zoom'],16,10,18,16],'line-blur':['interpolate',['linear'],['zoom'],16,7,18,11],'line-opacity':0.14}
+  });
   campusMap.addLayer({
     id:'campus-outside-building-soft-focus',type:'line',source:'campus-outside-building-models-source',minzoom:16,
     filter:outsideFilter,layout:{'line-cap':'round','line-join':'round'},
-    paint:{'line-color':'#aeb9c4','line-width':['interpolate',['linear'],['zoom'],16,12,18,18],'line-blur':['interpolate',['linear'],['zoom'],16,8,18,12],'line-opacity':0.48}
+    paint:{'line-color':'#b9c4cf','line-width':['interpolate',['linear'],['zoom'],16,14,18,22],'line-blur':['interpolate',['linear'],['zoom'],16,10,18,16],'line-opacity':0.34}
   });
   campusMap.addLayer({
     id:'campus-outside-building-models',type:'fill-extrusion',source:'campus-outside-building-models-source',minzoom:16,
     filter:outsideFilter,
-    paint:{'fill-extrusion-color':'#edf1f4','fill-extrusion-base':['get','render_min_height'],'fill-extrusion-height':['get','render_height'],'fill-extrusion-opacity':0.32,'fill-extrusion-vertical-gradient':true}
+    paint:{'fill-extrusion-color':'#f1f4f6','fill-extrusion-base':['get','render_min_height'],'fill-extrusion-height':['get','render_height'],'fill-extrusion-opacity':0.22,'fill-extrusion-vertical-gradient':true}
   });
 }
 function syncSelectedBuildingHighlight(){
