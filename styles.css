@@ -169,5 +169,5 @@ body{background:radial-gradient(ellipse at 14% 12%,#383a3d 0,transparent 42%),ra
 @media(max-width:700px){.side-panel{border-radius:10px 10px 7px 7px;box-shadow:0 -8px 26px #0004,0 0 0 1px #ff5a1f}.map-stage{box-shadow:inset 0 0 0 1px #fff,0 0 0 1px #ff5a1f}.map-breadcrumb,.map-status{box-shadow:0 4px 10px #0004,2px 2px 0 #ff5a1f}.map-control{border-radius:8px}.side-footer{background:#f4f4f2}.mobile-nav{height:58px}}
 
 /* Keep the campus edge legible against the white exterior while blending into campus detail. */
-.campus-boundary-neutral-haze{stroke:#717982;stroke-width:42;opacity:.34}
-.campus-boundary-feather{stroke:#fff;stroke-width:68;opacity:.78}
+.campus-boundary-neutral-haze{stroke:#68717a;stroke-width:58;opacity:.48}
+.campus-boundary-feather{stroke:#fff;stroke-width:90;opacity:.86}
