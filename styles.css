@@ -173,6 +173,6 @@ body{background:radial-gradient(ellipse at 14% 12%,#383a3d 0,transparent 42%),ra
 .campus-boundary-feather{stroke:#fff;stroke-width:90;opacity:.86}
 
 /* Soft campus edge and visible white massing shadows for the 3D atlas. */
-.campus-boundary-halo{fill:none;stroke:#697680;stroke-width:118;stroke-linecap:round;stroke-linejoin:round;opacity:.18}
+.campus-boundary-halo{fill:none;stroke:#697680;stroke-width:138;stroke-linecap:round;stroke-linejoin:round;opacity:.16}
 .campus-boundary-feather{stroke:#fff;stroke-width:78;opacity:.72}
 .campus-boundary-neutral-haze{stroke:#68737d;stroke-width:34;opacity:.22}
