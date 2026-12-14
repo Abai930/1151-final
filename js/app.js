@@ -43,14 +43,14 @@ function selectedFeature(){return state.selectedFeatureId?featureById(state.sele
 function styleCampusBasemap(){
   for(const layer of campusMap.getStyle()?.layers||[]){
     const id=layer.id;
-    if(id==='background')campusMap.setPaintProperty(id,'background-color','#ffffff');
+    if(id==='background')campusMap.setPaintProperty(id,'background-color','#f8f9fa');
     else if(id==='natural_earth')campusMap.setPaintProperty(id,'raster-opacity',0.015);
     else if(id==='water')campusMap.setPaintProperty(id,'fill-color','#d9e6eb');
-    else if(id==='park'||id==='park_outline')campusMap.setPaintProperty(id,layer.type==='fill'?'fill-color':'line-color','#e8ece7');
-    else if(id==='landcover_wood')campusMap.setPaintProperty(id,'fill-color','#dfe5df');
-    else if(id==='landcover_grass'||id==='landuse_pitch'||id==='landuse_track')campusMap.setPaintProperty(id,'fill-color','#f0f1ed');
-    else if(id==='landuse_residential')campusMap.setPaintProperty(id,'fill-color','#f7f7f5');
-    else if(id==='landuse_school')campusMap.setPaintProperty(id,'fill-color','#ffffff');
+    else if(id==='park'||id==='park_outline')campusMap.setPaintProperty(id,layer.type==='fill'?'fill-color':'line-color','#eef0f1');
+    else if(id==='landcover_wood')campusMap.setPaintProperty(id,'fill-color','#eceff0');
+    else if(id==='landcover_grass'||id==='landuse_pitch'||id==='landuse_track')campusMap.setPaintProperty(id,'fill-color','#f1f2f3');
+    else if(id==='landuse_residential')campusMap.setPaintProperty(id,'fill-color','#f5f6f7');
+    else if(id==='landuse_school')campusMap.setPaintProperty(id,'fill-color','#f3f5f6');
     else if(id==='building'){
       campusMap.setPaintProperty(id,'fill-color','#e3e7eb');
       campusMap.setPaintProperty(id,'fill-outline-color','#e3e7eb');
@@ -71,7 +71,7 @@ function styleCampusBasemap(){
       campusMap.setPaintProperty(id,'text-halo-width',2);
     }
   }
-  try{if(typeof campusMap.setLight==='function')campusMap.setLight({anchor:'viewport',color:'#ffffff',intensity:1,position:[1.2,180,CAMPUS_LIGHT_POLAR]});}catch(error){console.warn('Campus map lighting:',error.message);}
+  try{if(typeof campusMap.setLight==='function')campusMap.setLight({anchor:'map',color:'#ffffff',intensity:1,position:[1.2,CAMPUS_LIGHT_AZIMUTH,CAMPUS_LIGHT_POLAR]});}catch(error){console.warn('Campus map lighting:',error.message);}
 }
 function buildingHeight(feature){
   const props=feature?.properties||{};
