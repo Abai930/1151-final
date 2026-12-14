@@ -225,8 +225,8 @@ function addOutsideCampusBuildings(boundary,collection){
   campusMap.addSource('campus-outside-building-shadows-source',{type:'geojson',data:campusShadows(collection)});
   campusMap.addSource('campus-outside-building-shadow-halos-source',{type:'geojson',data:campusShadowHalos(collection)});
   campusMap.addLayer({
-    id:'campus-outside-building-ground-shadows',type:'fill',source:'campus-outside-building-shadows-source',minzoom:16,filter:outsideFilter,
-    paint:{'fill-color':'#8b959d','fill-opacity':0.12}
+    id:'campus-outside-building-ground-shadows',type:'fill-extrusion',source:'campus-outside-building-shadows-source',minzoom:16,filter:outsideFilter,
+    paint:{'fill-extrusion-color':'#89949d','fill-extrusion-base':0,'fill-extrusion-height':0.08,'fill-extrusion-opacity':0.16,'fill-extrusion-vertical-gradient':false}
   });
   campusMap.addLayer({
     id:'campus-outside-building-shadow-soft-edge',type:'line',source:'campus-outside-building-shadow-halos-source',minzoom:16,
@@ -278,7 +278,9 @@ function ensureCampusMap(){
           addOutsideCampusBuildings(boundary,outsideGeo);
         }
         campusMap.addLayer({id:'campus-shadow-soft-edge',type:'line',source:'campus-building-shadow-halos',paint:{'line-color':'#9ba4ab','line-width':['interpolate',['linear'],['zoom'],15,10,18,20],'line-blur':['interpolate',['linear'],['zoom'],15,6,18,10],'line-opacity':0.24}});
-        campusMap.addLayer({id:'campus-ground-shadows',type:'fill',source:'campus-building-shadows',paint:{'fill-color':'#9ba5ad','fill-opacity':['interpolate',['linear'],['get','render_height'],0,0.34,40,0.4,90,0.46]}});
+        // A thin extrusion stays in MapLibre's 3D render pass, above the ground
+        // surface and below the building models, so the cast shadows are visible.
+        campusMap.addLayer({id:'campus-ground-shadows',type:'fill-extrusion',source:'campus-building-shadows',paint:{'fill-extrusion-color':'#89949d','fill-extrusion-base':0,'fill-extrusion-height':0.08,'fill-extrusion-opacity':['interpolate',['linear'],['get','render_height'],0,0.42,40,0.48,90,0.54],'fill-extrusion-vertical-gradient':false}});
         campusMap.addSource('campus-buildings',{type:'geojson',data:geo,promoteId:'osm_id'});
         campusMap.addSource('campus-building-models-source',{type:'geojson',data:modelGeo});
         campusMap.addLayer({id:'campus-building-hit-areas',type:'fill',source:'campus-buildings',paint:{'fill-color':'#ffffff','fill-opacity':0.001}});
