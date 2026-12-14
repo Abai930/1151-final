@@ -44,9 +44,25 @@ jobs:
               });
             }
       - name: Upload site artifact
+        id: upload-pages
         uses: actions/upload-pages-artifact@v3
         with:
           path: .
+      - name: Wait for Pages artifact indexing
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const artifactId = Number('${{ steps.upload-pages.outputs.artifact_id }}');
+            for (let attempt = 0; attempt < 15; attempt++) {
+              const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
+                ...context.repo,
+                run_id: context.runId,
+                per_page: 100
+              });
+              if (artifacts.some(item => item.id === artifactId && item.name === 'github-pages')) return;
+              await new Promise(resolve => setTimeout(resolve, 1000));
+            }
+            throw new Error(`Pages artifact ${artifactId} did not become available.`);
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
