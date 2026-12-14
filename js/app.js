@@ -187,7 +187,7 @@ function addOutsideCampusBuildings(boundary){
   campusMap.addLayer({
     id:'campus-outside-building-models',type:'fill-extrusion',source:sourceLayer.source,'source-layer':sourceLayer['source-layer'],minzoom:sourceLayer.minzoom||16,
     filter:['all',sourceLayer.filter||['has','building'],['!', ['within',campusGeometry]]],
-    paint:{'fill-extrusion-color':'#dfe5eb','fill-extrusion-base':0,'fill-extrusion-height':['max',['min',['coalesce',['to-number',['get','render_height']],6],8],4],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}
+    paint:{'fill-extrusion-color':'#dfe5eb','fill-extrusion-base':sourceLayer.paint?.['fill-extrusion-base']||['get','render_min_height'],'fill-extrusion-height':sourceLayer.paint?.['fill-extrusion-height']||['get','render_height'],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':true}
   });
 }
 function syncSelectedBuildingHighlight(){
