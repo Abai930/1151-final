@@ -11,7 +11,7 @@ const CAMPUS_FRONT_GATE=[121.1980231,24.9683446];
 const CAMPUS_BOUNDS=[[121.1828,24.9631],[CAMPUS_FRONT_GATE[0]+0.00323,24.9737]];
 const CAMPUS_LIGHT_AZIMUTH=225;
 const CAMPUS_LIGHT_POLAR=45;
-const CAMPUS_LIGHT_INTENSITY=0.88;
+const CAMPUS_LIGHT_INTENSITY=1;
 const PRIMARY_BUILDING_LABELS=new Set(['總圖書館','行政大樓','教學研究綜合大樓','大講堂','大禮堂','文學一館','文學二館','人文社會科學大樓','理學院教學館(普化實驗大樓)','科學二館(理學院大樓)','工程一館','工程五館','志希館','志道樓','鴻經館','依仁堂','松苑餐廳','客家學院','健雄館','管理學院二館','綜教館(語言中心)','第二行政中心','地球科學院','國鼎圖書資料館','遊藝館','松果館(育成中心)']);
 const BUILDING_FOCUS_ZOOM=18, BUILDING_FOCUS_EXIT_ZOOM=17.4;
 const campusOverviewZoom=()=>window.innerWidth<700?16.35:17;
@@ -280,7 +280,7 @@ function ensureCampusMap(){
         campusMap.addLayer({id:'campus-shadow-soft-edge',type:'line',source:'campus-building-shadow-halos',paint:{'line-color':'#9ba4ab','line-width':['interpolate',['linear'],['zoom'],15,10,18,20],'line-blur':['interpolate',['linear'],['zoom'],15,6,18,10],'line-opacity':0.24}});
         // A thin extrusion stays in MapLibre's 3D render pass, above the ground
         // surface and below the building models, so the cast shadows are visible.
-        campusMap.addLayer({id:'campus-ground-shadows',type:'fill-extrusion',source:'campus-building-shadows',paint:{'fill-extrusion-color':'#89949d','fill-extrusion-base':0,'fill-extrusion-height':0.08,'fill-extrusion-opacity':['interpolate',['linear'],['get','render_height'],0,0.36,40,0.42,90,0.48],'fill-extrusion-vertical-gradient':false}});
+        campusMap.addLayer({id:'campus-ground-shadows',type:'fill-extrusion',source:'campus-building-shadows',paint:{'fill-extrusion-color':'#6f7b85','fill-extrusion-base':0,'fill-extrusion-height':0.22,'fill-extrusion-opacity':['interpolate',['linear'],['get','render_height'],0,0.46,40,0.54,90,0.6],'fill-extrusion-vertical-gradient':false}});
         campusMap.addSource('campus-buildings',{type:'geojson',data:geo,promoteId:'osm_id'});
         campusMap.addSource('campus-building-models-source',{type:'geojson',data:modelGeo});
         campusMap.addLayer({id:'campus-building-hit-areas',type:'fill',source:'campus-buildings',paint:{'fill-color':'#ffffff','fill-opacity':0.001}});
