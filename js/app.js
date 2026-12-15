@@ -1,5 +1,6 @@
 import { service } from './service.js';
 import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.22.0/dist/maplibre-gl.mjs';
+import earcut from 'https://unpkg.com/earcut@3.2.4/src/earcut.js';
 
 const root=document.querySelector('#app');
 const toastRegion=document.querySelector('#toast-region');
@@ -9,9 +10,15 @@ let campusMap=null, gpsMarker=null, geoLoadPromise=null, modelGeoLoadPromise=nul
 const CAMPUS_CENTER=[121.19081,24.96839];
 const CAMPUS_FRONT_GATE=[121.1980231,24.9683446];
 const CAMPUS_BOUNDS=[[121.1828,24.9631],[CAMPUS_FRONT_GATE[0]+0.00323,24.9737]];
-const CAMPUS_LIGHT_AZIMUTH=225;
-const CAMPUS_LIGHT_POLAR=45;
-const CAMPUS_LIGHT_INTENSITY=0.9;
+const CAMPUS_LIGHT_AZIMUTH=158;
+const CAMPUS_LIGHT_POLAR=60;
+const CAMPUS_LIGHT_INTENSITY=1.0;
+const CAMPUS_SHADOW_AZIMUTH=(CAMPUS_LIGHT_AZIMUTH+180)%360;
+const CAMPUS_SHADOW_LENGTH_SCALE=1.25;
+const CAMPUS_ROOF_BRIGHTNESS=0.88;
+// Campus footprints with sustained shallow turns, marking curved façades.
+const CURVED_WALL_BUILDINGS=new Set(['大禮堂','男九舍','教學研究綜合大樓','工程五館','管理學院二館','據德樓']);
+const CURVED_WALL_SUBDIVISIONS=32;
 const PRIMARY_BUILDING_LABELS=new Set(['總圖書館','行政大樓','教學研究綜合大樓','大講堂','大禮堂','文學一館','文學二館','人文社會科學大樓','理學院教學館(普化實驗大樓)','科學二館(理學院大樓)','工程一館','工程五館','志希館','志道樓','鴻經館','依仁堂','松苑餐廳','客家學院','健雄館','管理學院二館','綜教館(語言中心)','第二行政中心','地球科學院','國鼎圖書資料館','遊藝館','松果館(育成中心)']);
 const BUILDING_FOCUS_ZOOM=18, BUILDING_FOCUS_EXIT_ZOOM=17.4;
 const campusOverviewZoom=()=>window.innerWidth<700?16.35:17;
@@ -156,15 +163,37 @@ function normalizeBuildingGeometry(geometry){
   }
   return geometry;
 }
+function smoothCurvedRing(ring,subdivisions=CURVED_WALL_SUBDIVISIONS){
+  const points=ring.slice(0,-1),latitude=points.reduce((sum,point)=>sum+point[1]/points.length,0),longitudeScale=Math.cos(latitude*Math.PI/180);
+  if(points.length<8)return ring;
+  const local=points.map(([lng,lat])=>[lng*longitudeScale,lat]),smoothed=[];
+  for(let i=0;i<local.length;i++){
+    const p0=local[(i-1+local.length)%local.length],p1=local[i],p2=local[(i+1)%local.length],p3=local[(i+2)%local.length];
+    for(let step=0;step<subdivisions;step++){
+      const t=step/subdivisions,t2=t*t,t3=t2*t;
+      const interpolate=axis=>0.5*((2*p1[axis])+(-p0[axis]+p2[axis])*t+(2*p0[axis]-5*p1[axis]+4*p2[axis]-p3[axis])*t2+(-p0[axis]+3*p1[axis]-3*p2[axis]+p3[axis])*t3);
+      smoothed.push([interpolate(0)/longitudeScale,interpolate(1)]);
+    }
+  }
+  smoothed.push(smoothed[0]);
+  return smoothed;
+}
+function smoothCurvedBuildingGeometry(geometry,name){
+  if(!CURVED_WALL_BUILDINGS.has(name))return geometry;
+  const smoothPolygon=polygon=>polygon.map(ring=>smoothCurvedRing(ring));
+  if(geometry?.type==='Polygon')return {...geometry,coordinates:smoothPolygon(geometry.coordinates)};
+  if(geometry?.type==='MultiPolygon')return {...geometry,coordinates:geometry.coordinates.map(smoothPolygon)};
+  return geometry;
+}
 function enrichCampusBuildings(collection){
-  return {...collection,features:(collection.features||[]).map(feature=>{const name=String(feature.properties?.name||'');return {...feature,geometry:normalizeBuildingGeometry(feature.geometry),properties:{...feature.properties,render_height:buildingHeight(feature),map_label_priority:PRIMARY_BUILDING_LABELS.has(name)?'primary':name?'standard':'none'}};})};
+  return {...collection,features:(collection.features||[]).map(feature=>{const name=String(feature.properties?.name||'');return {...feature,geometry:normalizeBuildingGeometry(smoothCurvedBuildingGeometry(feature.geometry,name)),properties:{...feature.properties,render_height:buildingHeight(feature),map_label_priority:PRIMARY_BUILDING_LABELS.has(name)?'primary':name?'standard':'none'}};})};
 }
 function campusShadowFeature(feature){
   const geometry=feature.geometry,polygons=geometry?.type==='Polygon'?[geometry.coordinates]:geometry?.type==='MultiPolygon'?geometry.coordinates:[];
   const height=buildingHeight(feature),shadowPolygons=[];
   for(const polygon of polygons){
     const footprint=polygon[0];if(!footprint?.length)continue;
-    const offsetMeters=Math.min(32,Math.max(6,height/Math.tan((90-CAMPUS_LIGHT_POLAR)*Math.PI/180)*1.8)),shadowAzimuth=(CAMPUS_LIGHT_AZIMUTH+180)%360,east=offsetMeters*Math.sin(shadowAzimuth*Math.PI/180),north=offsetMeters*Math.cos(shadowAzimuth*Math.PI/180);
+    const offsetMeters=Math.min(32,Math.max(6,height/Math.tan((90-CAMPUS_LIGHT_POLAR)*Math.PI/180)*CAMPUS_SHADOW_LENGTH_SCALE)),shadowAzimuth=CAMPUS_SHADOW_AZIMUTH,east=offsetMeters*Math.sin(shadowAzimuth*Math.PI/180),north=offsetMeters*Math.cos(shadowAzimuth*Math.PI/180);
     const shifted=footprint.slice(0,-1).map(([lng,lat])=>[lng+east/(111320*Math.cos(lat*Math.PI/180)),lat+north/111320]);
     // Use one solid projected footprint. A GeoJSON polygon-with-hole here can
     // fail MapLibre's fill triangulation and drop the whole ground shadow.
@@ -176,6 +205,129 @@ function campusShadowFeature(feature){
   return {type:'Feature',id:feature.id,properties:{osm_id:feature.properties?.osm_id,building:feature.properties?.building,render_height:height},geometry:{type:'MultiPolygon',coordinates:shadowPolygons}};
 }
 function campusShadows(collection){return {type:'FeatureCollection',features:(collection.features||[]).map(campusShadowFeature).filter(Boolean)};}
+function campusCurvedWallLayer(collection){
+  const origin=maplibregl.MercatorCoordinate.fromLngLat(CAMPUS_CENTER),vertices=[];
+  const pushVertex=(point,normal)=>vertices.push(point.x-origin.x,point.y-origin.y,point.z-origin.z,normal[0],normal[1],normal[2]);
+  for(const feature of collection.features||[]){
+    if(!CURVED_WALL_BUILDINGS.has(String(feature.properties?.name||'')))continue;
+    const height=buildingHeight(feature),geometry=feature.geometry,polygons=geometry?.type==='Polygon'?[geometry.coordinates]:geometry?.type==='MultiPolygon'?geometry.coordinates:[];
+    for(const polygon of polygons){
+      for(const [ringIndex,ring] of polygon.entries()){
+        const points=ring.slice(0,-1),base=points.map(point=>maplibregl.MercatorCoordinate.fromLngLat(point,0)),top=points.map(point=>maplibregl.MercatorCoordinate.fromLngLat(point,height));
+        if(points.length<3)continue;
+        let area=0;
+        for(let i=0;i<base.length;i++){const next=base[(i+1)%base.length];area+=base[i].x*next.y-next.x*base[i].y;}
+        const winding=(area>=0?1:-1)*(ringIndex?-1:1),normals=base.map((point,i)=>{
+          const previous=base[(i-1+base.length)%base.length],next=base[(i+1)%base.length],dx=next.x-previous.x,dy=next.y-previous.y,length=Math.hypot(dx,dy)||1;
+          return [winding*dy/length,-winding*dx/length,0];
+        });
+        for(let i=0;i<points.length;i++){
+          const next=(i+1)%points.length;
+          pushVertex(base[i],normals[i]);pushVertex(base[next],normals[next]);pushVertex(top[next],normals[next]);
+          pushVertex(base[i],normals[i]);pushVertex(top[next],normals[next]);pushVertex(top[i],normals[i]);
+        }
+      }
+    }
+  }
+  if(!vertices.length)return null;
+  return {
+    id:'campus-round-building-walls',type:'custom',renderingMode:'3d',
+    onAdd(map,gl){
+      this.map=map;this.disabled=false;
+      const isWebGL2=typeof gl.createVertexArray==='function',vaoExtension=isWebGL2?null:gl.getExtension('OES_vertex_array_object');
+      if(!isWebGL2&&!vaoExtension){this.disabled=true;console.warn('Campus rounded walls: vertex arrays are unavailable.');return;}
+      this.vaoApi=isWebGL2?{create:()=>gl.createVertexArray(),bind:value=>gl.bindVertexArray(value),binding:gl.VERTEX_ARRAY_BINDING}:{create:()=>vaoExtension.createVertexArrayOES(),bind:value=>vaoExtension.bindVertexArrayOES(value),binding:vaoExtension.VERTEX_ARRAY_BINDING_OES};
+      const compile=(type,source)=>{const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader)||'Rounded wall shader compilation failed');return shader;};
+      try{
+        const vertexSource=isWebGL2?'#version 300 es\nin vec3 a_position;in vec3 a_normal;uniform mat4 u_matrix;out vec3 v_normal;void main(){v_normal=a_normal;gl_Position=u_matrix*vec4(a_position,1.0);}':'attribute vec3 a_position;attribute vec3 a_normal;uniform mat4 u_matrix;varying vec3 v_normal;void main(){v_normal=a_normal;gl_Position=u_matrix*vec4(a_position,1.0);}';
+        const fragmentSource=isWebGL2?'#version 300 es\nprecision mediump float;in vec3 v_normal;uniform vec3 u_light;out vec4 outColor;void main(){float diffuse=max(dot(normalize(v_normal),normalize(u_light)),0.0);float tone=0.04+0.96*pow(diffuse,1.5);float sunlit=smoothstep(0.45,0.85,diffuse);tone=min(1.0,tone+0.24*sunlit);outColor=vec4(vec3(tone),1.0);}':'precision mediump float;varying vec3 v_normal;uniform vec3 u_light;void main(){float diffuse=max(dot(normalize(v_normal),normalize(u_light)),0.0);float tone=0.04+0.96*pow(diffuse,1.5);float sunlit=smoothstep(0.45,0.85,diffuse);tone=min(1.0,tone+0.24*sunlit);gl_FragColor=vec4(vec3(tone),1.0);}';
+        const vertexShader=compile(gl.VERTEX_SHADER,vertexSource),fragmentShader=compile(gl.FRAGMENT_SHADER,fragmentSource),program=gl.createProgram();
+        gl.attachShader(program,vertexShader);gl.attachShader(program,fragmentShader);gl.linkProgram(program);
+        if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program)||'Rounded wall shader linking failed');
+        this.program=program;this.matrixLocation=gl.getUniformLocation(program,'u_matrix');this.lightLocation=gl.getUniformLocation(program,'u_light');this.positionLocation=gl.getAttribLocation(program,'a_position');this.normalLocation=gl.getAttribLocation(program,'a_normal');this.origin=origin;this.vertexCount=vertices.length/6;
+        this.vertexArray=this.vaoApi.create();this.buffer=gl.createBuffer();
+        const previousArray=gl.getParameter(gl.ARRAY_BUFFER_BINDING),previousVertexArray=gl.getParameter(this.vaoApi.binding);
+        this.vaoApi.bind(this.vertexArray);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(this.positionLocation);gl.vertexAttribPointer(this.positionLocation,3,gl.FLOAT,false,24,0);
+        gl.enableVertexAttribArray(this.normalLocation);gl.vertexAttribPointer(this.normalLocation,3,gl.FLOAT,false,24,12);
+        gl.bindBuffer(gl.ARRAY_BUFFER,previousArray);this.vaoApi.bind(previousVertexArray);gl.deleteShader(vertexShader);gl.deleteShader(fragmentShader);
+      }catch(error){this.disabled=true;console.warn('Campus rounded walls:',error.message);}
+    },
+    render(gl,args){
+      if(this.disabled||!this.program)return;
+      const matrix=args?.defaultProjectionData?.mainMatrix||args?.modelViewProjectionMatrix||args;
+      if(!matrix||matrix.length!==16)return;
+      const previousProgram=gl.getParameter(gl.CURRENT_PROGRAM),previousVertexArray=gl.getParameter(this.vaoApi.binding),previousDepthEnabled=gl.isEnabled(gl.DEPTH_TEST),previousDepthMask=gl.getParameter(gl.DEPTH_WRITEMASK),previousDepthFunc=gl.getParameter(gl.DEPTH_FUNC),previousBlendEnabled=gl.isEnabled(gl.BLEND),previousCullEnabled=gl.isEnabled(gl.CULL_FACE),previousPolygonOffsetEnabled=gl.isEnabled(gl.POLYGON_OFFSET_FILL);
+      gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.disable(gl.POLYGON_OFFSET_FILL);
+      const lightAzimuth=CAMPUS_LIGHT_AZIMUTH*Math.PI/180,lightPolar=CAMPUS_LIGHT_POLAR*Math.PI/180,light=[Math.sin(lightPolar)*Math.sin(lightAzimuth),-Math.sin(lightPolar)*Math.cos(lightAzimuth),Math.cos(lightPolar)],rebasedMatrix=new Float32Array(matrix),origin=this.origin;
+      for(let row=0;row<4;row++)rebasedMatrix[12+row]=matrix[row]*origin.x+matrix[4+row]*origin.y+matrix[8+row]*origin.z+matrix[12+row];
+      gl.useProgram(this.program);this.vaoApi.bind(this.vertexArray);gl.uniformMatrix4fv(this.matrixLocation,false,rebasedMatrix);gl.uniform3fv(this.lightLocation,light);gl.drawArrays(gl.TRIANGLES,0,this.vertexCount);
+      this.vaoApi.bind(previousVertexArray);gl.useProgram(previousProgram);gl.depthMask(previousDepthMask);gl.depthFunc(previousDepthFunc);
+      if(!previousDepthEnabled)gl.disable(gl.DEPTH_TEST);if(previousBlendEnabled)gl.enable(gl.BLEND);if(previousCullEnabled)gl.enable(gl.CULL_FACE);if(previousPolygonOffsetEnabled)gl.enable(gl.POLYGON_OFFSET_FILL);
+    },
+    onRemove(map,gl){if(this.buffer)gl.deleteBuffer(this.buffer);if(this.vertexArray)this.vaoApi?.bind(null);if(this.vertexArray){if(typeof gl.deleteVertexArray==='function')gl.deleteVertexArray(this.vertexArray);else gl.getExtension('OES_vertex_array_object')?.deleteVertexArrayOES(this.vertexArray);}if(this.program)gl.deleteProgram(this.program);}
+  };
+}
+function campusRoofBrighteningLayer(collection){
+  const origin=maplibregl.MercatorCoordinate.fromLngLat(CAMPUS_CENTER),positions=[];
+  for(const feature of collection.features||[]){
+    const geometry=feature.geometry,polygons=geometry?.type==='Polygon'?[geometry.coordinates]:geometry?.type==='MultiPolygon'?geometry.coordinates:[],roofHeight=buildingHeight(feature);
+    for(const polygon of polygons){
+      const flat=[],holes=[];
+      for(const [ringIndex,ring] of polygon.entries()){
+        if(ringIndex)holes.push(flat.length/2);
+        for(const [lng,lat] of ring.slice(0,-1))flat.push(lng,lat);
+      }
+      for(const index of earcut(flat,holes,2)){
+        const coordinate=maplibregl.MercatorCoordinate.fromLngLat([flat[index*2],flat[index*2+1]],roofHeight);
+        positions.push(coordinate.x-origin.x,coordinate.y-origin.y,coordinate.z-origin.z);
+      }
+    }
+  }
+  if(!positions.length)return null;
+  return {
+    id:'campus-roof-brightness',type:'custom',renderingMode:'3d',
+    onAdd(map,gl){
+      this.map=map;this.disabled=false;
+      const isWebGL2=typeof gl.createVertexArray==='function',vaoExtension=isWebGL2?null:gl.getExtension('OES_vertex_array_object');
+      if(!isWebGL2&&!vaoExtension){this.disabled=true;console.warn('Campus roof lighting: vertex arrays are unavailable.');return;}
+      this.vaoApi=isWebGL2?{create:()=>gl.createVertexArray(),bind:value=>gl.bindVertexArray(value),binding:gl.VERTEX_ARRAY_BINDING}:{create:()=>vaoExtension.createVertexArrayOES(),bind:value=>vaoExtension.bindVertexArrayOES(value),binding:vaoExtension.VERTEX_ARRAY_BINDING_OES};
+      const compile=(type,source)=>{const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader)||'Campus roof shader compilation failed');return shader;};
+      try{
+        const vertexSource=isWebGL2?'#version 300 es\nin vec3 a_position;uniform mat4 u_matrix;void main(){gl_Position=u_matrix*vec4(a_position,1.0);}':'attribute vec3 a_position;uniform mat4 u_matrix;void main(){gl_Position=u_matrix*vec4(a_position,1.0);}';
+        const fragmentSource=isWebGL2?`#version 300 es\nprecision mediump float;out vec4 outColor;void main(){outColor=vec4(${CAMPUS_ROOF_BRIGHTNESS},${CAMPUS_ROOF_BRIGHTNESS},${CAMPUS_ROOF_BRIGHTNESS},1.0);}`:`precision mediump float;void main(){gl_FragColor=vec4(${CAMPUS_ROOF_BRIGHTNESS},${CAMPUS_ROOF_BRIGHTNESS},${CAMPUS_ROOF_BRIGHTNESS},1.0);}`;
+        const vertexShader=compile(gl.VERTEX_SHADER,vertexSource),fragmentShader=compile(gl.FRAGMENT_SHADER,fragmentSource),program=gl.createProgram();
+        gl.attachShader(program,vertexShader);gl.attachShader(program,fragmentShader);gl.linkProgram(program);
+        if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program)||'Campus roof shader linking failed');
+        this.program=program;this.matrixLocation=gl.getUniformLocation(program,'u_matrix');this.positionLocation=gl.getAttribLocation(program,'a_position');this.origin=origin;
+        this.vertexCount=positions.length/3;this.vertexArray=this.vaoApi.create();this.buffer=gl.createBuffer();
+        const previousArray=gl.getParameter(gl.ARRAY_BUFFER_BINDING),previousVertexArray=gl.getParameter(this.vaoApi.binding);
+        this.vaoApi.bind(this.vertexArray);gl.bindBuffer(gl.ARRAY_BUFFER,this.buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(positions),gl.STATIC_DRAW);gl.enableVertexAttribArray(this.positionLocation);gl.vertexAttribPointer(this.positionLocation,3,gl.FLOAT,false,0,0);
+        gl.bindBuffer(gl.ARRAY_BUFFER,previousArray);this.vaoApi.bind(previousVertexArray);
+        gl.deleteShader(vertexShader);gl.deleteShader(fragmentShader);
+      }catch(error){this.disabled=true;console.warn('Campus roof lighting:',error.message);}
+    },
+    render(gl,args){
+      if(this.disabled||!this.program)return;
+      const matrix=args?.defaultProjectionData?.mainMatrix||args?.modelViewProjectionMatrix||args;
+      if(!matrix||matrix.length!==16){
+        if(!this.warnedAboutMatrix){this.warnedAboutMatrix=true;console.warn('Campus roof lighting: MapLibre did not provide a 4×4 render matrix.');}
+        return;
+      }
+      const previousProgram=gl.getParameter(gl.CURRENT_PROGRAM),previousVertexArray=gl.getParameter(this.vaoApi.binding),previousDepthEnabled=gl.isEnabled(gl.DEPTH_TEST),previousDepthMask=gl.getParameter(gl.DEPTH_WRITEMASK),previousDepthFunc=gl.getParameter(gl.DEPTH_FUNC),previousBlendEnabled=gl.isEnabled(gl.BLEND),previousBlendSrcRgb=gl.getParameter(gl.BLEND_SRC_RGB),previousBlendDstRgb=gl.getParameter(gl.BLEND_DST_RGB),previousBlendSrcAlpha=gl.getParameter(gl.BLEND_SRC_ALPHA),previousBlendDstAlpha=gl.getParameter(gl.BLEND_DST_ALPHA),previousBlendEquationRgb=gl.getParameter(gl.BLEND_EQUATION_RGB),previousBlendEquationAlpha=gl.getParameter(gl.BLEND_EQUATION_ALPHA),previousCullEnabled=gl.isEnabled(gl.CULL_FACE),previousPolygonOffsetEnabled=gl.isEnabled(gl.POLYGON_OFFSET_FILL),previousPolygonOffsetFactor=gl.getParameter(gl.POLYGON_OFFSET_FACTOR),previousPolygonOffsetUnits=gl.getParameter(gl.POLYGON_OFFSET_UNITS);
+      // Keep the bright roof coplanar with the extrusion; a small depth bias
+      // resolves z-fighting without lifting the roof above its walls.
+      gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(-1,-1);
+      const rebasedMatrix=new Float32Array(matrix),origin=this.origin;
+      for(let row=0;row<4;row++)rebasedMatrix[12+row]=matrix[row]*origin.x+matrix[4+row]*origin.y+matrix[8+row]*origin.z+matrix[12+row];
+      gl.useProgram(this.program);this.vaoApi.bind(this.vertexArray);gl.uniformMatrix4fv(this.matrixLocation,false,rebasedMatrix);gl.drawArrays(gl.TRIANGLES,0,this.vertexCount);
+      this.vaoApi.bind(previousVertexArray);gl.useProgram(previousProgram);gl.depthMask(previousDepthMask);gl.depthFunc(previousDepthFunc);gl.blendFuncSeparate(previousBlendSrcRgb,previousBlendDstRgb,previousBlendSrcAlpha,previousBlendDstAlpha);gl.blendEquationSeparate(previousBlendEquationRgb,previousBlendEquationAlpha);
+      gl.polygonOffset(previousPolygonOffsetFactor,previousPolygonOffsetUnits);
+      if(!previousDepthEnabled)gl.disable(gl.DEPTH_TEST);if(previousBlendEnabled)gl.enable(gl.BLEND);if(previousCullEnabled)gl.enable(gl.CULL_FACE);if(previousPolygonOffsetEnabled)gl.enable(gl.POLYGON_OFFSET_FILL);else gl.disable(gl.POLYGON_OFFSET_FILL);
+    },
+    onRemove(map,gl){if(this.buffer)gl.deleteBuffer(this.buffer);if(this.vertexArray)this.vaoApi?.bind(null);if(this.vertexArray){if(typeof gl.deleteVertexArray==='function')gl.deleteVertexArray(this.vertexArray);else gl.getExtension('OES_vertex_array_object')?.deleteVertexArrayOES(this.vertexArray);}if(this.program)gl.deleteProgram(this.program);}
+  };
+}
 function campusShadowHalos(collection){
   return {type:'FeatureCollection',features:campusShadows(collection).features.map(feature=>({...feature,geometry:{type:'MultiPolygon',coordinates:feature.geometry.coordinates.map(polygon=>[polygon[0]])}}))};
 }
@@ -277,14 +429,16 @@ function ensureCampusMap(){
           campusMap.addLayer({id:'campus-outside-mask',type:'fill',source:'campus-outside-mask',paint:{'fill-color':'#ffffff','fill-opacity':0.94,'fill-antialias':false}});
           addOutsideCampusBuildings(boundary,outsideGeo);
         }
-        campusMap.addLayer({id:'campus-shadow-soft-edge',type:'line',source:'campus-building-shadow-halos',paint:{'line-color':'#9ba4ab','line-width':['interpolate',['linear'],['zoom'],15,10,18,20],'line-blur':['interpolate',['linear'],['zoom'],15,6,18,10],'line-opacity':0.24}});
+        campusMap.addLayer({id:'campus-shadow-soft-edge',type:'line',source:'campus-building-shadow-halos',paint:{'line-color':'#87929b','line-width':['interpolate',['linear'],['zoom'],15,12,18,22],'line-blur':['interpolate',['linear'],['zoom'],15,8,18,14],'line-opacity':0.34}});
         // A thin extrusion stays in MapLibre's 3D render pass, above the ground
         // surface and below the building models, so the cast shadows are visible.
-        campusMap.addLayer({id:'campus-ground-shadows',type:'fill-extrusion',source:'campus-building-shadows',paint:{'fill-extrusion-color':'#6f7b85','fill-extrusion-base':0,'fill-extrusion-height':0.22,'fill-extrusion-opacity':['interpolate',['linear'],['get','render_height'],0,0.46,40,0.54,90,0.6],'fill-extrusion-vertical-gradient':false}});
+        campusMap.addLayer({id:'campus-ground-shadows',type:'fill-extrusion',source:'campus-building-shadows',paint:{'fill-extrusion-color':'#6f7b85','fill-extrusion-base':0,'fill-extrusion-height':0.22,'fill-extrusion-opacity':['interpolate',['linear'],['get','render_height'],0,0.55,40,0.63,90,0.68],'fill-extrusion-vertical-gradient':false}});
         campusMap.addSource('campus-buildings',{type:'geojson',data:geo,promoteId:'osm_id'});
-        campusMap.addSource('campus-building-models-source',{type:'geojson',data:modelGeo});
+        campusMap.addSource('campus-building-models-source',{type:'geojson',data:{...modelGeo,features:modelGeo.features.filter(feature=>!CURVED_WALL_BUILDINGS.has(String(feature.properties?.name||'')))}});
         campusMap.addLayer({id:'campus-building-hit-areas',type:'fill',source:'campus-buildings',paint:{'fill-color':'#ffffff','fill-opacity':0.001}});
         campusMap.addLayer({id:'campus-building-models',type:'fill-extrusion',source:'campus-building-models-source',paint:{'fill-extrusion-color':'#ffffff','fill-extrusion-base':0,'fill-extrusion-height':['get','render_height'],'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':false}});
+        const curvedWallLayer=campusCurvedWallLayer(modelGeo);if(curvedWallLayer)campusMap.addLayer(curvedWallLayer);
+        const roofLightLayer=campusRoofBrighteningLayer(modelGeo);if(roofLightLayer)campusMap.addLayer(roofLightLayer);
         campusMap.addLayer({id:'campus-building-labels-secondary',type:'symbol',source:'campus-buildings',minzoom:18,filter:['==',['get','map_label_priority'],'standard'],layout:{'text-field':['get','name'],'text-font':['Noto Sans Regular'],'text-size':['interpolate',['linear'],['zoom'],18,10,19,12],'text-anchor':'center','text-allow-overlap':false,'text-ignore-placement':false},paint:{'text-color':'#34404b','text-halo-color':'#ffffff','text-halo-width':2.5,'text-halo-blur':0.4}});
         campusMap.addLayer({id:'campus-building-labels',type:'symbol',source:'campus-buildings',minzoom:16.35,filter:['==',['get','map_label_priority'],'primary'],layout:{'text-field':['get','name'],'text-font':['Noto Sans Regular'],'text-size':['interpolate',['linear'],['zoom'],16.35,11,18,14],'text-anchor':'center','text-allow-overlap':false,'text-ignore-placement':false},paint:{'text-color':'#27323d','text-halo-color':'#ffffff','text-halo-width':3,'text-halo-blur':0.45}});
         campusMap.addSource('selected-campus-building',{type:'geojson',data:{type:'FeatureCollection',features:[]}});
