@@ -178,6 +178,6 @@ body{background:radial-gradient(ellipse at 14% 12%,#383a3d 0,transparent 42%),ra
 .campus-boundary-neutral-haze{stroke:#68737d;stroke-width:34;opacity:.22}
 
 
-/* Circular graffiti rivet: coin-like screw head with a diagonal slot. */
-.side-heading:before{width:35px;height:35px;right:22px;top:21px;background:linear-gradient(137deg,transparent 43%,#17191e 44% 55%,transparent 56%),radial-gradient(circle at 31% 26%,#ffe0d1 0 2px,transparent 2.7px),linear-gradient(145deg,#ffad84 0%,#ff5a1f 52%,#d64017 100%);border:2px solid #17191e;border-radius:50%;filter:none;transform:rotate(-12deg);box-shadow:3px 3px 0 #08090c,inset 1px 1px 0 #ffd8c7;clip-path:none}
+/* Hex arcade bolt: hard-cut orange head with a Phillips slot and ink shadow. */
+.side-heading:before{width:37px;height:35px;right:22px;top:21px;background:linear-gradient(#17191e 0 0) center/14px 3px no-repeat,linear-gradient(#17191e 0 0) center/3px 14px no-repeat,radial-gradient(circle at 30% 26%,#ffe0d1 0 2px,transparent 2.7px),linear-gradient(145deg,#ffad84 0%,#ff5a1f 52%,#d64017 100%);border:2px solid #17191e;border-radius:2px;filter:drop-shadow(3px 3px 0 #08090c);transform:rotate(30deg);box-shadow:none;clip-path:polygon(25% 0,75% 0,100% 50%,75% 100%,25% 100%,0 50%)}
 @media(max-width:700px){.side-heading:before{display:none}}
