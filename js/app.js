@@ -4,7 +4,7 @@ import earcut from 'https://unpkg.com/earcut@3.2.4/src/earcut.js';
 
 const root=document.querySelector('#app');
 const toastRegion=document.querySelector('#toast-region');
-const state={user:service.currentUser(),view:'map',adminTab:'reports',query:'',selectedBuildingId:null,selectedFeatureId:null,selectedPlaceId:null,activeFloorId:null,modal:null,filter:'all',gps:null,locationMessage:'',mobileSection:'list',viewMode:'3d',geoFeatures:[],modelFeatures:[],geoError:'',connectionError:''};
+const state={user:service.currentUser(),view:'map',adminTab:'reports',query:'',selectedBuildingId:null,selectedFeatureId:null,selectedPlaceId:null,activeFloorId:null,modal:null,filter:'all',gps:null,locationMessage:'',mobileSection:'list',viewMode:'3d',geoFeatures:[],modelFeatures:[],geoError:'',connectionError:'',screwTurns:0,screwFalling:false,screwDetached:false};
 let searchCompositionActive=false, searchCompositionPending=false;
 let campusMap=null, gpsMarker=null, geoLoadPromise=null, modelGeoLoadPromise=null, boundaryLoadPromise=null, outsideGeoLoadPromise=null;
 const CAMPUS_CENTER=[121.19081,24.96839];
@@ -36,6 +36,18 @@ function render(){
   if(!service.isReady()){root.innerHTML='<main class="login-screen"><section class="login-card"><span class="eyebrow">NCU CAMPUS ATLAS</span><h1>正在連線…</h1><p>正在確認登入狀態。</p></section></main>';if(oldMap)parkedMap.append(oldMap);return;}
   state.user=service.currentUser();
   root.innerHTML=state.user?state.view==='admin'&&state.user.role==='admin'?renderAdmin():renderMap():renderLogin();
+  const sidePanel=root.querySelector('.side-panel');
+  if(sidePanel&&state.screwDetached)sidePanel.classList.add('screw-detached');
+  if(sidePanel&&state.screwFalling)sidePanel.classList.add('screw-shaking');
+  const screwHeading=root.querySelector('.side-heading');
+  if(screwHeading&&!state.screwDetached){
+    const screw=document.createElement('button');
+    screw.type='button';screw.className=`decorative-screw${state.screwFalling?' is-falling':''}`;screw.dataset.action='turn-screw';
+    screw.style.setProperty('--screw-turn',`${state.screwTurns*120}deg`);
+    screw.setAttribute('aria-label',state.screwFalling?'裝飾螺絲正在脫落':`旋轉裝飾螺絲，已轉 ${state.screwTurns} 次`);
+    screw.title='點按旋轉螺絲；旋轉三次後會脫落';
+    const slot=document.createElement('span');slot.className='screw-slot';slot.setAttribute('aria-hidden','true');screw.append(slot);screwHeading.append(screw);
+  }
   const mapHost=root.querySelector('.map-canvas-host');
   if(oldMap){if(mapHost)mapHost.replaceWith(oldMap);else parkedMap.append(oldMap);}
   bind();
@@ -572,6 +584,27 @@ async function handleAction(action,el){switch(action){
  case'login':{const ok=await runAsync(()=>service.signIn());if(ok){state.view='map';render();notify('Google 登入成功。');}break;}
  case'account-menu':if(confirm('要結束目前的登入嗎？')){await runAsync(()=>service.signOut());state.view='map';state.modal=null;render();}break;
  case'admin':state.view='admin';state.adminTab='reports';state.filter='pending';render();break;
+ case'turn-screw':{
+   if(state.screwDetached||state.screwFalling)break;
+   state.screwTurns++;
+   const screw=root.querySelector('.decorative-screw');
+   if(state.screwTurns<3){
+     screw?.style.setProperty('--screw-turn',`${state.screwTurns*120}deg`);
+     screw?.setAttribute('aria-label',`旋轉裝飾螺絲，已轉 ${state.screwTurns} 次；再轉 ${3-state.screwTurns} 次會脫落`);
+     break;
+   }
+   state.screwFalling=true;
+   screw?.style.setProperty('--screw-turn',`${state.screwTurns*120}deg`);
+   screw?.classList.add('is-falling');
+   screw?.setAttribute('aria-label','裝飾螺絲正在脫落');
+   root.querySelector('.side-panel')?.classList.add('screw-shaking');
+   window.setTimeout(()=>{
+     state.screwFalling=false;state.screwDetached=true;
+     const panel=root.querySelector('.side-panel');panel?.classList.remove('screw-shaking');panel?.classList.add('screw-detached');
+     root.querySelector('.decorative-screw')?.remove();
+   },720);
+   break;
+ }
  case'back-map':case'mobile-map':state.view='map';state.mobileSection='map';render();break;
  case'mobile-list':state.mobileSection='list';render();break;
  case'clear-search':state.query='';render();break;

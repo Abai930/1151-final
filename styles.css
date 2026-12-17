@@ -178,6 +178,17 @@ body{background:radial-gradient(ellipse at 14% 12%,#383a3d 0,transparent 42%),ra
 .campus-boundary-neutral-haze{stroke:#68737d;stroke-width:34;opacity:.22}
 
 
-/* Rounded-square arcade screw with a diagonal enamel highlight streak. */
-.side-heading:before{width:35px;height:35px;right:23px;top:21px;background:linear-gradient(#17191e 0 0) center/14px 3px no-repeat,linear-gradient(#17191e 0 0) center/3px 14px no-repeat,linear-gradient(130deg,transparent 28%,#ffe0d1 30% 42%,transparent 44%) 0 0/22px 13px no-repeat,linear-gradient(145deg,#ffad84 0%,#ff5a1f 52%,#d64017 100%);border:2px solid #17191e;border-radius:7px;filter:none;transform:rotate(-5deg);box-shadow:3px 3px 0 #08090c;clip-path:none}
-@media(max-width:700px){.side-heading:before{display:none}}
+/* Interactive rounded-square arcade screw. */
+.side-heading:before{content:none;display:none}
+.decorative-screw{position:absolute;z-index:2;right:23px;top:21px;width:35px;height:35px;padding:0;display:grid;place-items:center;border:2px solid #17191e;border-radius:7px;background:linear-gradient(145deg,#ffad84 0%,#ff5a1f 52%,#d64017 100%);box-shadow:3px 3px 0 #08090c;transform:rotate(var(--screw-turn,0deg));transform-origin:center;transition:transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .15s;}
+.decorative-screw:before{content:"";position:absolute;inset:0;border-radius:5px;background:linear-gradient(130deg,transparent 28%,#ffe0d1 30% 42%,transparent 44%) 0 0/22px 13px no-repeat;pointer-events:none}
+.decorative-screw:hover{filter:brightness(1.08);box-shadow:2px 2px 0 #08090c}
+.decorative-screw:focus-visible{outline:3px solid #ffae83;outline-offset:3px}
+.screw-slot{position:relative;width:14px;height:3px;border-radius:2px;background:#17191e;box-shadow:0 1px 0 #ffd8c7}
+.screw-slot:after{content:"";position:absolute;left:50%;top:50%;width:3px;height:14px;border-radius:2px;background:#17191e;transform:translate(-50%,-50%)}
+.decorative-screw.is-falling{pointer-events:none;animation:loose-screw-spin .72s cubic-bezier(.45,0,.8,.55) forwards}
+.side-panel.screw-shaking{transform-origin:top right;animation:panel-screw-rattle .72s ease-in-out both}
+.side-panel.screw-detached{transform-origin:top right;transform:translate(-8px,10px) rotate(-1.7deg);transition:transform .42s ease-out}
+@keyframes loose-screw-spin{0%{transform:translate(0,0) rotate(var(--screw-turn,0deg));opacity:1}22%{transform:translate(2px,0) rotate(calc(var(--screw-turn,0deg) + 90deg));opacity:1}100%{transform:translate(-34px,42px) rotate(calc(var(--screw-turn,0deg) + 360deg)) scale(.62);opacity:0}}
+@keyframes panel-screw-rattle{0%,100%{transform:translate(0,0) rotate(0)}14%{transform:translate(-3px,2px) rotate(-.6deg)}28%{transform:translate(2px,-1px) rotate(.45deg)}43%{transform:translate(-2px,3px) rotate(-.8deg)}59%{transform:translate(1px,1px) rotate(.35deg)}76%{transform:translate(-2px,5px) rotate(-1.4deg)}}
+@media(max-width:700px){.decorative-screw{right:12px;top:8px;width:29px;height:29px}.screw-slot{width:12px;height:2.5px}.screw-slot:after{width:2.5px;height:12px}}
