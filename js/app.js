@@ -4,7 +4,7 @@ import earcut from 'https://unpkg.com/earcut@3.2.4/src/earcut.js';
 
 const root=document.querySelector('#app');
 const toastRegion=document.querySelector('#toast-region');
-const state={user:service.currentUser(),view:'map',adminTab:'reports',query:'',selectedBuildingId:null,selectedFeatureId:null,selectedPlaceId:null,activeFloorId:null,modal:null,filter:'all',gps:null,locationMessage:'',mobileSection:'list',viewMode:'3d',geoFeatures:[],modelFeatures:[],geoError:'',connectionError:'',screwTurns:0,screwFalling:false,screwDetached:false};
+const state={user:service.currentUser(),view:'map',adminTab:'reports',query:'',selectedBuildingId:null,selectedFeatureId:null,selectedPlaceId:null,activeFloorId:null,modal:null,filter:'all',gps:null,locationMessage:'',mobileSection:'list',viewMode:'3d',geoFeatures:[],modelFeatures:[],geoError:'',connectionError:'',screwTurns:0,screwFalling:false,screwDetached:false,screwFallen:false};
 let searchCompositionActive=false, searchCompositionPending=false;
 let campusMap=null, gpsMarker=null, geoLoadPromise=null, modelGeoLoadPromise=null, boundaryLoadPromise=null, outsideGeoLoadPromise=null;
 const CAMPUS_CENTER=[121.19081,24.96839];
@@ -37,7 +37,14 @@ function render(){
   state.user=service.currentUser();
   root.innerHTML=state.user?state.view==='admin'&&state.user.role==='admin'?renderAdmin():renderMap():renderLogin();
   const sidePanel=root.querySelector('.side-panel');
-  if(sidePanel&&state.screwDetached)sidePanel.classList.add('screw-detached');
+  if(sidePanel&&state.screwDetached){
+    sidePanel.classList.add('screw-detached');
+    if(state.screwFallen)sidePanel.classList.add('screw-gone');
+    else sidePanel.addEventListener('animationend',event=>{
+      if(event.target!==sidePanel||event.animationName!=='panel-fall-away')return;
+      state.screwFallen=true;sidePanel.classList.add('screw-gone');
+    });
+  }
   if(sidePanel&&state.screwFalling)sidePanel.classList.add('screw-shaking');
   const screwHeading=root.querySelector('.side-heading');
   if(screwHeading&&!state.screwDetached){
@@ -600,8 +607,7 @@ async function handleAction(action,el){switch(action){
    root.querySelector('.side-panel')?.classList.add('screw-shaking');
    window.setTimeout(()=>{
      state.screwFalling=false;state.screwDetached=true;
-     const panel=root.querySelector('.side-panel');panel?.classList.remove('screw-shaking');panel?.classList.add('screw-detached');
-     root.querySelector('.decorative-screw')?.remove();
+     render();
    },720);
    break;
  }

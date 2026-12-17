@@ -188,7 +188,9 @@ body{background:radial-gradient(ellipse at 14% 12%,#383a3d 0,transparent 42%),ra
 .screw-slot:after{content:"";position:absolute;left:50%;top:50%;width:3px;height:14px;border-radius:2px;background:#17191e;transform:translate(-50%,-50%)}
 .decorative-screw.is-falling{pointer-events:none;animation:loose-screw-spin .72s cubic-bezier(.45,0,.8,.55) forwards}
 .side-panel.screw-shaking{transform-origin:top right;animation:panel-screw-rattle .72s ease-in-out both}
-.side-panel.screw-detached{transform-origin:top right;transform:translate(-10px,12px) rotate(4.5deg);transition:transform .42s ease-out}
+.side-panel.screw-detached{transform-origin:top right;animation:panel-fall-away 1.25s cubic-bezier(.42,0,.74,.9) .18s forwards}
+.side-panel.screw-detached.screw-gone{animation:none;transform:translate(-28px,110vh) rotate(8deg);opacity:0;visibility:hidden;pointer-events:none}
 @keyframes loose-screw-spin{0%{transform:translate(0,0) rotate(var(--screw-turn,0deg));opacity:1}22%{transform:translate(2px,0) rotate(calc(var(--screw-turn,0deg) + 90deg));opacity:1}100%{transform:translate(-34px,42px) rotate(calc(var(--screw-turn,0deg) + 360deg)) scale(.62);opacity:0}}
 @keyframes panel-screw-rattle{0%,100%{transform:translate(0,0) rotate(0)}14%{transform:translate(-3px,2px) rotate(1deg)}28%{transform:translate(2px,-1px) rotate(-.7deg)}43%{transform:translate(-2px,3px) rotate(1.3deg)}59%{transform:translate(1px,1px) rotate(-.5deg)}76%{transform:translate(-2px,5px) rotate(2.6deg)}}
+@keyframes panel-fall-away{0%,14%{transform:translate(-10px,12px) rotate(4.5deg);opacity:1}35%{transform:translate(-12px,30px) rotate(5deg);opacity:1}100%{transform:translate(-28px,110vh) rotate(8deg);opacity:0}}
 @media(max-width:700px){.decorative-screw{right:12px;top:8px;width:29px;height:29px}.screw-slot{width:12px;height:2.5px}.screw-slot:after{width:2.5px;height:12px}}
